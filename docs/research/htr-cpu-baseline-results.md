@@ -59,6 +59,24 @@ If the model answers only when its confidence is at least 0.95, it answers 65% o
 
 Unlike Gujarati and Kannada, Tamil reads unseen words about as well as seen ones (9.1% against 9.0% word error), even though 36.8% of its test words never appear in training. The Tamil files, like the others in this layout, do not name writers, so the score may be optimistic by an unknown amount.
 
+### Telugu (finished)
+
+Best epoch 16 of 17 trained. Stopped by hand after epoch 17: validation character error had stayed between 8.7% and 9.3% since epoch 13 (the learning rate had been halved twice), and epoch 17 was worse than epoch 16. 80,637 training, 19,980 validation and 17,898 test images.
+
+| Test split, all 17,898 images | Character error | Word error |
+|---|---|---|
+| Overall | **11.0%** (95% interval 10.8% to 11.2%) | **63.7%** (63.0% to 64.3%) |
+| Words seen in training (15,779) | 10.8% | 63.9% |
+| Words never seen in training (2,119) | 12.8% | 61.9% |
+
+If the model answers only when its confidence is at least 0.95, it answers 49% of words and reads 53% of those exactly right (36% of all words are exactly right without that filter).
+
+**Telugu is the weakest result so far, apart from Hindi's strictest test.** Two points stand out:
+- Word error (63.7%) is very high next to character error (11.0%): Telugu words are long with many joined letters, so one wrong letter spoils a whole word.
+- The test score (11.0%) is worse than the best validation score (8.7%). The gap is about 2.3 points and cannot be explained by unseen words, since only 11.8% of test words are new. The Telugu files do not name writers, so we cannot tell whether the test writers differ from those in validation and training, which would explain it. Treat the 8.7% validation figure as optimistic and 11.0% as the number to quote.
+
+Telugu's character set is mid-sized (87 characters, against 79 for Gujarati, 83 for Kannada, 72 for Tamil and 108 for Hindi), so the size of the alphabet alone does not explain the result. It also has only 11 writers. It is a candidate for a bigger model or more writer variety, not just more epochs.
+
 ### Hindi (finished)
 
 Best epoch 15 of 16 trained. Stopped by hand after epoch 16, because validation character error had been flat at 8.1% to 8.4% since epoch 13 and epoch 16 was worse than epoch 15. 69,853 training, 12,708 validation and 12,869 test images.
@@ -77,7 +95,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Telugu is training. Malayalam, Bengali, Punjabi, Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Malayalam is training. Bengali, Punjabi, Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
