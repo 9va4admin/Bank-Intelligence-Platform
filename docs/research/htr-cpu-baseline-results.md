@@ -59,6 +59,20 @@ If the model answers only when its confidence is at least 0.95, it answers 65% o
 
 Unlike Gujarati and Kannada, Tamil reads unseen words about as well as seen ones (9.1% against 9.0% word error), even though 36.8% of its test words never appear in training. The Tamil files, like the others in this layout, do not name writers, so the score may be optimistic by an unknown amount.
 
+### Malayalam (finished)
+
+Best epoch 12 of 15 trained. Stopped by the early-stopping rule (3 epochs in a row with no improvement of at least 0.05 points): epochs 13, 14 and 15 did not beat epoch 12, and validation drifted steadily worse while training loss kept falling. 85,270 training, 11,878 validation and 19,635 test images.
+
+| Test split, all 19,635 images | Character error | Word error |
+|---|---|---|
+| Overall | **1.6%** (95% interval 1.6% to 1.7%) | **11.7%** (11.2% to 12.2%) |
+| Words seen in training (14,409) | 1.7% | 12.4% |
+| Words never seen in training (5,226) | 1.3% | 9.7% |
+
+If the model answers only when its confidence is at least 0.95, it answers 49% of words and reads 95% of those exactly right (88% of all words are exactly right without that filter).
+
+Malayalam is the third language, after Kannada and Tamil, to reach about 1.5% character error. Its unseen words read at least as well as its seen ones (9.7% against 12.4% word error), even though 26.6% of its test words never appear in training. The files do not name writers, so the score may be optimistic by an unknown amount.
+
 ### Telugu (finished)
 
 Best epoch 16 of 17 trained. Stopped by hand after epoch 17: validation character error had stayed between 8.7% and 9.3% since epoch 13 (the learning rate had been halved twice), and epoch 17 was worse than epoch 16. 80,637 training, 19,980 validation and 17,898 test images.
@@ -95,7 +109,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Malayalam is training. Bengali, Punjabi, Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Bengali is training. Punjabi, Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
