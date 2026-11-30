@@ -91,6 +91,13 @@ If the model answers only when its confidence is at least 0.95, it answers 49% o
 
 Telugu's character set is mid-sized (87 characters, against 79 for Gujarati, 83 for Kannada, 72 for Tamil and 108 for Hindi), so the size of the alphabet alone does not explain the result. It also has only 11 writers. It is a candidate for a bigger model or more writer variety, not just more epochs.
 
+**What the errors look like (analysis of the 17,898 saved test predictions, 2026-11-30).**
+- It is not a spelling-form problem: normalising the Unicode form of the answers and predictions does not change the word error at all.
+- It is not a length problem: none of 3,000 sampled test images has an answer that needs more output steps than the model has. (27% of images are squeezed by the 320-pixel width cap, which may still cost detail.)
+- **66% of the wrong words differ from the answer by exactly one character, and the dominant mistake is an added vowel mark.** About 7,400 edits insert a vowel sign or joining mark that is not in the answer (*i* 2,579 times, *u* 2,119, the joining mark 915, *oo* 761, *ee* 573, *ii* 455); deletions are rare.
+- Looking at examples, the handwriting is legible and the answers are correct. The model adds a trailing *i* after words ending in a big looped consonant (for example ద or ల), with over 90% confidence, because the natural curl on those letters resembles the arc of the real *i* sign. This is a limit of a small model reading cursive at 64 pixels of height, not noisy labels.
+- **Indicative effect of a word list.** 88% of Telugu test words also appear in the training word list. With one fixed rule, chosen in advance and not tuned on the test set (if a prediction is not a training word and exactly one training word is one edit away, use that word), the test word error falls from 63.7% to 28.3% (6,384 words fixed, 51 broken). This applies where the vocabulary is closed or largely known, as in this dataset and in amounts in words. It would help much less for open-vocabulary names, so it is not a general fix. A proper version would be built with tests and its settings chosen on validation data.
+
 ### Hindi (finished)
 
 Best epoch 15 of 16 trained. Stopped by hand after epoch 16, because validation character error had been flat at 8.1% to 8.4% since epoch 13 and epoch 16 was worse than epoch 15. 69,853 training, 12,708 validation and 12,869 test images.
