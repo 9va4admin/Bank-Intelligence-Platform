@@ -59,6 +59,20 @@ If the model answers only when its confidence is at least 0.95, it answers 65% o
 
 Unlike Gujarati and Kannada, Tamil reads unseen words about as well as seen ones (9.1% against 9.0% word error), even though 36.8% of its test words never appear in training. The Tamil files, like the others in this layout, do not name writers, so the score may be optimistic by an unknown amount.
 
+### Bengali (finished)
+
+Best epoch 17 of 17 trained. Stopped by hand after epoch 17: validation character error had stayed at 4.8% to 4.9% since the learning rate was halved at epoch 15, and each further epoch was adding about 0.1 points. 82,554 training, 12,947 validation and 17,574 test images. Bengali was the slowest language to start (42% character error after epoch 1, training loss still above 3), then learned normally.
+
+| Test split, all 17,574 images | Character error | Word error |
+|---|---|---|
+| Overall | **4.6%** (95% interval 4.5% to 4.8%) | **20.7%** (20.1% to 21.3%) |
+| Words seen in training (7,956) | 4.6% | 20.7% |
+| Words never seen in training (9,618) | 4.6% | 20.7% |
+
+If the model answers only when its confidence is at least 0.95, it answers 59% of words and reads 89% of those exactly right (79% of all words are exactly right without that filter).
+
+**Bengali's test set is mostly new words: 54.7% of test words never appear in training**, the highest share of any language, and the model reads them exactly as well as the known ones (20.66% against 20.66% word error, equal to the fourth decimal place). That is the strongest evidence so far that the model is reading the letters and not recalling memorised words, which is what payee names need. It also means a word list would help Bengali far less than it helps Telugu. The files do not name writers, so the score may be optimistic by an unknown amount.
+
 ### Malayalam (finished)
 
 Best epoch 12 of 15 trained. Stopped by the early-stopping rule (3 epochs in a row with no improvement of at least 0.05 points): epochs 13, 14 and 15 did not beat epoch 12, and validation drifted steadily worse while training loss kept falling. 85,270 training, 11,878 validation and 19,635 test images.
@@ -116,7 +130,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Bengali is training. Punjabi, Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Punjabi is training. Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
