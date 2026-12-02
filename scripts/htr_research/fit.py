@@ -42,6 +42,7 @@ class FitConfig:
     max_hours: Optional[float] = None
     augment_strength: float = 1.0
     eval_batch_size: int = 64
+    mirror: bool = False              # flip images left-right (right-to-left scripts)
 
 
 def _save(obj, path: Path) -> None:
@@ -86,7 +87,7 @@ def fit(train_samples: list[Sample], val_samples: list[Sample], charset: Charset
     started = time.perf_counter()
     for epoch in range(start_epoch, cfg.max_epochs + 1):
         t0 = time.perf_counter()
-        loader = DataLoader(WordImages(train_samples, charset, height=cfg.height, max_width=cfg.max_width, augment=_augmenter(cfg, epoch)), batch_size=cfg.batch_size, shuffle=True,
+        loader = DataLoader(WordImages(train_samples, charset, height=cfg.height, max_width=cfg.max_width, augment=_augmenter(cfg, epoch), mirror=cfg.mirror), batch_size=cfg.batch_size, shuffle=True,
                             collate_fn=collate, num_workers=cfg.workers, drop_last=False, generator=torch.Generator().manual_seed(cfg.seed + epoch))
         model.train()
         losses, images = [], 0
@@ -98,7 +99,7 @@ def fit(train_samples: list[Sample], val_samples: list[Sample], charset: Charset
             optimiser.step()
             losses.append(loss.item())
             images += batch_images.shape[0]
-        val = evaluate(model, val_samples, charset, height=cfg.height, max_width=cfg.max_width, batch_size=cfg.eval_batch_size, device=cfg.device, known_words=known, workers=cfg.workers)
+        val = evaluate(model, val_samples, charset, height=cfg.height, max_width=cfg.max_width, batch_size=cfg.eval_batch_size, device=cfg.device, known_words=known, workers=cfg.workers, mirror=cfg.mirror)
         lr_now = optimiser.param_groups[0]["lr"]
         scheduler.step(val["cer"])
         record = {"epoch": epoch, "train_loss": sum(losses) / len(losses), "train_images": images, "val_cer": val["cer"], "val_wer": val["wer"], "val_n": val["n"],
@@ -107,7 +108,7 @@ def fit(train_samples: list[Sample], val_samples: list[Sample], charset: Charset
         improved = val["cer"] < best_cer - cfg.min_delta
         if improved:
             best_cer, best_epoch, bad = val["cer"], epoch, 0
-            _save({"state_dict": model.state_dict(), "chars": list(charset.chars), "height": cfg.height, "max_width": cfg.max_width, "epoch": epoch}, out_dir / "best.pt")
+            _save({"state_dict": model.state_dict(), "chars": list(charset.chars), "height": cfg.height, "max_width": cfg.max_width, "epoch": epoch, "mirror": cfg.mirror}, out_dir / "best.pt")
         else:
             bad += 1
         _save({"model": model.state_dict(), "optimiser": optimiser.state_dict(), "scheduler": scheduler.state_dict(), "history": history, "best_cer": best_cer,
@@ -153,7 +154,7 @@ def final_test(best_path: Path | str, test_samples: list[Sample], *, known_words
     model = CRNN(num_classes=charset.size, height=state["height"]).to(cfg.device)
     model.load_state_dict(state["state_dict"])
     res = evaluate(model, test_samples, charset, height=state["height"], max_width=state["max_width"], batch_size=cfg.eval_batch_size, device=cfg.device, known_words=known_words,
-                   workers=cfg.workers, return_predictions=True)
+                   workers=cfg.workers, return_predictions=True, mirror=state.get("mirror", False))
     preds = res.pop("predictions")
     edits = [float(edit_distance(p["prediction"], p["reference"])) for p in preds]
     lens = [float(max(1, len(p["reference"]))) for p in preds]

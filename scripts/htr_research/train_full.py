@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from htr_research.dataset import LabelError, TextLabelDataset, build_charset, load_splits  # noqa: E402
+from htr_research.dataset import LabelError, TextLabelDataset, build_charset, is_rtl, load_splits  # noqa: E402
 from htr_research.fit import FitConfig, final_test, fit  # noqa: E402
 
 NOTE = ("The test split was scored once, with the checkpoint that was best on validation, and was not used to make any choice. Validation was the whole split every epoch. "
@@ -81,8 +81,11 @@ def main() -> int:
         print(f"error: images are listed but absent: {missing}", file=sys.stderr)
         return 2
     charset = build_charset([x.text for v in splits.values() for x in v])   # the alphabet of the script as the labels show it; characters never seen in training stay untrained
+    mirror = is_rtl(x.text for x in splits["train"])
+    if mirror:
+        print("right-to-left script: every image is mirrored so the first letter of a label is at the left, where the model starts reading", flush=True)
     cfg = FitConfig(max_epochs=a.max_epochs, patience=a.patience, lr=a.lr, batch_size=a.batch_size, seed=a.seed, height=a.height, max_width=a.max_width, workers=a.workers,
-                    device=a.device, augment=not a.no_augment, augment_strength=a.augment_strength, min_delta=a.min_delta, max_hours=a.max_hours)
+                    device=a.device, augment=not a.no_augment, augment_strength=a.augment_strength, mirror=mirror, min_delta=a.min_delta, max_hours=a.max_hours)
     out_dir = Path(a.out_dir)
     result = fit(splits["train"], splits["val"], charset, out_dir=out_dir, cfg=cfg, resume=not a.fresh, verbose=True)
     print(f"training ended ({result['stopped']}); best epoch {result['best_epoch']} with validation character error {result['best_val_cer']:.3f}; scoring the whole test split once", flush=True)
@@ -95,7 +98,7 @@ def main() -> int:
     for row in test["coverage"]:
         print(f"  confidence >= {row['threshold']}: answers {row['coverage']:.0%} of words, {('%.0f%%' % (100 * row['accuracy'])) if row['accuracy'] is not None else 'n/a'} of those exactly right", flush=True)
     report = {"note": NOTE, "config": {k: getattr(a, k) for k in ("layout", "max_epochs", "patience", "lr", "batch_size", "seed", "height", "max_width", "workers", "device", "augment_strength", "min_delta", "max_hours")}
-              | {"augment": not a.no_augment}, "counts": counts, "charset_size": charset.size, "unseen_word_share": unseen, "stopped": result["stopped"], "best_epoch": result["best_epoch"],
+              | {"augment": not a.no_augment}, "counts": counts, "mirrored": mirror, "charset_size": charset.size, "unseen_word_share": unseen, "stopped": result["stopped"], "best_epoch": result["best_epoch"],
               "history": result["history"], "test": test}
     (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     return 0

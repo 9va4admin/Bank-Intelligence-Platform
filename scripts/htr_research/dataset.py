@@ -245,3 +245,15 @@ def load_splits(root: Path | str, layout: str) -> dict:
     if "train" not in out:
         raise LabelError(f"no training labels found in {root} for the layout {layout!r}")
     return out
+
+
+def is_rtl(words) -> bool:
+    """True when the letters of the labels are mostly right-to-left (Urdu's Arabic script). Digits and punctuation do not count."""
+    import unicodedata
+    rtl = ltr = 0
+    for w in words:
+        for ch in w:
+            d = unicodedata.bidirectional(ch)
+            rtl += d in ("R", "AL")
+            ltr += d == "L"
+    return rtl > ltr

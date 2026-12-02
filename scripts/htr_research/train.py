@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from torch.utils.data import DataLoader, Dataset
 
 from htr_research.crnn import CRNN, cer_wer, coverage_table, ctc_greedy_decode, split_scores, word_confidence
@@ -15,9 +15,10 @@ from htr_research.preprocess import collate, prepare_image
 
 
 class WordImages(Dataset):
-    def __init__(self, samples: list[Sample], charset: Charset, *, height: int, max_width: int, augment=None) -> None:
+    def __init__(self, samples: list[Sample], charset: Charset, *, height: int, max_width: int, augment=None, mirror: bool = False) -> None:
         """`augment`, when given, is called as augment(image, index) on each image before it is prepared (training images only)."""
         self.samples, self.charset, self.height, self.max_width, self.augment = samples, charset, height, max_width, augment
+        self.mirror = mirror   # right-to-left scripts: the label starts at the right of the image, the model reads from the left
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -27,6 +28,8 @@ class WordImages(Dataset):
         with Image.open(s.path) as img:
             if self.augment is not None:
                 img = self.augment(img, i)
+            if self.mirror:
+                img = ImageOps.mirror(img.convert("L"))
             tensor = prepare_image(img, height=self.height, max_width=self.max_width)
         return tensor, self.charset.encode(s.text)
 
@@ -75,11 +78,11 @@ def train(samples: list[Sample], charset: Charset, *, steps: int, batch_size: in
 
 
 @torch.no_grad()
-def evaluate(model: CRNN, samples: list[Sample], charset: Charset, *, height: int, max_width: int, batch_size: int, device: str = "cpu", known_words=None, workers: int = 0, return_predictions: bool = False) -> dict:
+def evaluate(model: CRNN, samples: list[Sample], charset: Charset, *, height: int, max_width: int, batch_size: int, device: str = "cpu", known_words=None, workers: int = 0, return_predictions: bool = False, mirror: bool = False) -> dict:
     """Greedy-decoded character and word error rates over the samples. Also the error on words seen versus never seen in training (when `known_words` is given)
     and the accuracy at each confidence level."""
     model.eval().to(device)
-    loader = DataLoader(WordImages(samples, charset, height=height, max_width=max_width), batch_size=batch_size, shuffle=False, collate_fn=collate, num_workers=workers)
+    loader = DataLoader(WordImages(samples, charset, height=height, max_width=max_width, mirror=mirror), batch_size=batch_size, shuffle=False, collate_fn=collate, num_workers=workers)
     predictions: list[str] = []
     confidences: list[float] = []
     for images, _, _, _ in loader:
