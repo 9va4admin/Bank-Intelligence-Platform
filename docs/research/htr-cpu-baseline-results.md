@@ -59,6 +59,20 @@ If the model answers only when its confidence is at least 0.95, it answers 65% o
 
 Unlike Gujarati and Kannada, Tamil reads unseen words about as well as seen ones (9.1% against 9.0% word error), even though 36.8% of its test words never appear in training. The Tamil files, like the others in this layout, do not name writers, so the score may be optimistic by an unknown amount.
 
+### Punjabi (finished)
+
+Best epoch 17 of 20 trained. Stopped by the early-stopping rule (3 epochs in a row with no improvement of at least 0.05 points): epochs 18, 19 and 20 did not beat epoch 17. The run was interrupted twice by the computer, once by a Windows restart and once by an overnight sleep, and resumed from its last saved epoch each time, so no completed epoch was lost. 81,042 training, 13,627 validation and 17,947 test images.
+
+| Test split, all 17,947 images | Character error | Word error |
+|---|---|---|
+| Overall | **4.6%** (95% interval 4.4% to 4.8%) | **17.0%** (16.5% to 17.6%) |
+| Words seen in training (13,632) | 2.5% | 10.4% |
+| Words never seen in training (4,315) | 11.2% | 38.0% |
+
+If the model answers only when its confidence is at least 0.95, it answers 70% of words and reads 92% of those exactly right (83% of all words are exactly right without that filter).
+
+**Punjabi leans on words it has seen.** Its unseen words (24.0% of the test) have more than four times the character error and almost four times the word error of its seen words. That is the opposite of Tamil, Malayalam and Bengali, which read new words as well as known ones, and it makes Punjabi the weakest language so far for open-vocabulary names such as payees, among those with plentiful writers. The files do not name writers, so the score may be optimistic by an unknown amount.
+
 ### Bengali (finished)
 
 Best epoch 17 of 17 trained. Stopped by hand after epoch 17: validation character error had stayed at 4.8% to 4.9% since the learning rate was halved at epoch 15, and each further epoch was adding about 0.1 points. 82,554 training, 12,947 validation and 17,574 test images. Bengali was the slowest language to start (42% character error after epoch 1, training loss still above 3), then learned normally.
@@ -130,7 +144,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Punjabi is training. Oriya and Urdu are downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Oriya is training. Urdu is downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
