@@ -71,7 +71,7 @@ Best epoch 17 of 20 trained. Stopped by the early-stopping rule (3 epochs in a r
 
 If the model answers only when its confidence is at least 0.95, it answers 70% of words and reads 92% of those exactly right (83% of all words are exactly right without that filter).
 
-**Punjabi leans on words it has seen.** Its unseen words (24.0% of the test) have more than four times the character error and almost four times the word error of its seen words. That is the opposite of Tamil, Malayalam and Bengali, which read new words as well as known ones, and it makes Punjabi the weakest language so far for open-vocabulary names such as payees, among those with plentiful writers. The files do not name writers, so the score may be optimistic by an unknown amount.
+**Punjabi leans on words it has seen.** Its unseen words (24.0% of the test) have more than four times the character error and almost four times the word error of its seen words. That is the opposite of Tamil, Malayalam and Bengali, which read new words as well as known ones. Punjabi's unseen-word word error (38.0%) is the second highest of the languages tried, after Telugu's (61.9%), so it is a weaker fit for open-vocabulary names such as payees. The files do not name writers, so the score may be optimistic by an unknown amount.
 
 ### Bengali (finished)
 
