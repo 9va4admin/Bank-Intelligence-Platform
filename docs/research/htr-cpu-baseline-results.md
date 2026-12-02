@@ -1,4 +1,4 @@
-# Handwriting recognition on CPU: results for Gujarati, Kannada and Hindi
+# Handwriting recognition on CPU: results by language
 
 Research use only. The IIIT-Indic-HW-Words data has no stated licence, and the authors' permission is needed before any use in a bank product. No customer or bank data was used. Tools: `scripts/htr_research/`.
 
@@ -58,6 +58,20 @@ Best epoch 8 of 11 trained. Stopped by the early-stopping rule (3 epochs in a ro
 If the model answers only when its confidence is at least 0.95, it answers 65% of words and reads 94% of those exactly right (91% of all words are exactly right without that filter).
 
 Unlike Gujarati and Kannada, Tamil reads unseen words about as well as seen ones (9.1% against 9.0% word error), even though 36.8% of its test words never appear in training. The Tamil files, like the others in this layout, do not name writers, so the score may be optimistic by an unknown amount.
+
+### Oriya (finished)
+
+Best epoch 19 of 20 trained. Stopped by hand after epoch 20, because validation character error had been flat at 4.5% to 4.6% since the learning rate was halved at epoch 16. 73,400 training, 11,217 validation and 16,851 test images. Oriya's validation and test archives had unpacked one folder too deep; the images were moved up before training and every labelled image was verified present.
+
+| Test split, all 16,851 images | Character error | Word error |
+|---|---|---|
+| Overall | **4.8%** (95% interval 4.7% to 5.0%) | **22.9%** (22.2% to 23.5%) |
+| Words seen in training (11,706) | 4.4% | 21.3% |
+| Words never seen in training (5,145) | 5.8% | 26.5% |
+
+If the model answers only when its confidence is at least 0.95, it answers 60% of words and reads 88% of those exactly right (77% of all words are exactly right without that filter).
+
+New words are only moderately harder than known ones (26.5% against 21.3% word error), although 30.5% of test words never appear in training. The files do not name writers, so the score may be optimistic by an unknown amount.
 
 ### Punjabi (finished)
 
@@ -144,7 +158,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Oriya is training. Urdu is downloaded and queued. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Urdu is training; it is the last of the ten. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
