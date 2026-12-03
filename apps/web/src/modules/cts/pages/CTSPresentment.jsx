@@ -553,7 +553,7 @@ function DetailPanel({ item, isDark }) {
           <ChequeImageViewer
             views={[
               { key: 'BFB', label: msg('UI_PRESENTMENT_BFB_FRONT_BLACK'), url: item.front_bw_url   ?? null },
-              { key: 'BBB', label: msg('UI_PRESENTMENT_BBB_BACK_BLACK'),  url: null },
+              { key: 'BBB', label: msg('UI_PRESENTMENT_BBB_BACK_BLACK'),  url: item.back_bw_url ?? null },
               { key: 'BFG', label: msg('UI_PRESENTMENT_BFG_FRONT_GREY'),  url: item.front_gray_url ?? null },
             ]}
             fields={{
@@ -716,6 +716,7 @@ export default function CTSPresentment() {
           arrived_at: null,
           front_bw_url:   `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanIdFromInstrumentId(i.id))}&view=front_bw`,
           front_gray_url: `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanIdFromInstrumentId(i.id))}&view=front_gray`,
+          back_bw_url:    `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanIdFromInstrumentId(i.id))}&view=rear_bw`,
         })))
       }
       if (sesRes.ok) {

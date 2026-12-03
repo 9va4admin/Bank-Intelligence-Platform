@@ -67,6 +67,7 @@ function adaptQueueItem(d) {
     checks: { cts_valid: true, date_valid: true, signature_present: true, amount_words_match: true },
     front_bw_url:   _scanImgUrl(d.instrument_id, 'front_bw'),
     front_gray_url: _scanImgUrl(d.instrument_id, 'front_gray'),
+    back_bw_url:    _scanImgUrl(d.instrument_id, 'rear_bw'),
   }
 }
 
@@ -264,7 +265,7 @@ const DEPOSIT_CHANNEL_CFG = {
 function _viewerProps(item, isInward) {
   const views = [
     { key: 'BFB', label: msg('UI_INWARDREVIEWQUEUE_FRONT_B_W'),  url: item.front_bw_url   ?? null, iqaScore: item.iqa_score ?? 0.94 },
-    { key: 'BBB', label: msg('UI_INWARDREVIEWQUEUE_BACK_B_W'),   url: item.front_gray_url ?? null, iqaScore: item.iqa_score ? item.iqa_score - 0.02 : 0.91 },
+    { key: 'BBB', label: msg('UI_INWARDREVIEWQUEUE_BACK_B_W'),   url: item.back_bw_url    ?? null, iqaScore: item.iqa_score ? item.iqa_score - 0.02 : 0.91 },
     { key: 'BFG', label: msg('UI_INWARDREVIEWQUEUE_FRONT_GRAY'), url: null,                         iqaScore: item.iqa_score ? item.iqa_score - 0.03 : 0.89 },
   ]
   const fields = {

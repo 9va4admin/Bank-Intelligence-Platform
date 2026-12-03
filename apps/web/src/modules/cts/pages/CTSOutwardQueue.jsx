@@ -452,6 +452,7 @@ export default function CTSOutwardQueue() {
         ocr_fields:     {},
         front_bw_url:   scanImgUrl(i.instrument_id, 'front_bw'),
         front_gray_url: scanImgUrl(i.instrument_id, 'front_gray'),
+        back_bw_url:    scanImgUrl(i.instrument_id, 'rear_bw'),
       })
 
       const inReview = items.filter(i => i.outcome === 'HUMAN_REVIEW')
