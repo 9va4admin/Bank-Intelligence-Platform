@@ -353,3 +353,22 @@ describe('instrument panel', () => {
     expect(screen.getByRole('button', { name: new RegExp(msg('UI_COMMON_FRONT_B_W')) })).toBeTruthy()
   })
 })
+
+describe('sample instruments', () => {
+  it('have a result for every stage they have already passed', async () => {
+    const { seedStageResults } = await import('./CTSPipelineVisualizer')
+    expect(Object.keys(seedStageResults(8))).toEqual(['0', '1', '2', '3', '4', '5', '6', '7'])
+    expect(Object.values(seedStageResults(3)).every(r => r.ok && r.ms > 0)).toBe(true)
+    expect(seedStageResults(0)).toEqual({})
+  })
+
+  it('have a specimen image file for every amount range', async () => {
+    const { specimenViews } = await import('./CTSPipelineVisualizer')
+    const { existsSync } = await import('node:fs')
+    for (const range of ['₹[<1L]', '₹[1L-5L]', '₹[5L-10L]', '₹[10L-1Cr]', '₹[>1Cr]']) {
+      const { front, back } = specimenViews(range)
+      expect(existsSync(`public${front}`)).toBe(true)
+      expect(existsSync(`public${back}`)).toBe(true)
+    }
+  })
+})

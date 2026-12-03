@@ -143,6 +143,18 @@ const MOCK_EXCEPTIONS = [
   },
 ]
 
+// ─── Sample board helpers ─────────────────────────────────────────────────────
+// A sample instrument placed mid-pipeline must carry a result for each stage behind it.
+export const seedStageResults = (stage) =>
+  Object.fromEntries(STAGES.slice(0, stage).map((s, i) => [i, { ms: s.avgMs, ok: true }]))
+
+// Drawn specimen cheques (not real instruments) for sample items that have no scanned image.
+const SPECIMEN_BY_RANGE = { '₹[<1L]': 'lt1l', '₹[1L-5L]': '1l-5l', '₹[5L-10L]': '5l-10l', '₹[10L-1Cr]': '10l-1cr', '₹[>1Cr]': 'gt1cr' }
+export const specimenViews = (range) => {
+  const key = SPECIMEN_BY_RANGE[range] ?? '1l-5l'
+  return { front: `/demo-specimens/${key}-front.jpg`, back: `/demo-specimens/${key}-back.jpg` }
+}
+
 // ─── Particle factory ──────────────────────────────────────────────────────────
 
 let _pid = 1000
@@ -213,11 +225,14 @@ export function ChildPanel({ item, onClose, isException }) {
     done: 'text-emerald-400', warn: 'text-amber-400', error: 'text-red-400', pending: 'text-slate-600',
   }
 
-  // build cheque views for the image viewer
+  // build cheque views for the image viewer; sample (demo) items have no scans, so they show specimens
+  const specimen = useDemoData(specimenViews(item.amount_range), {})
+  // static assets live under the app base path
+  const asset = (path) => (path ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}${path}` : null)
   const chqViews = [
-    { key: 'BFB', label: msg('UI_COMMON_FRONT_B_W'),  url: item.front_bw_url   ?? null, iqaScore: item.iqa_front_bw   ?? null },
-    { key: 'BBB', label: msg('UI_COMMON_BACK_B_W'),   url: item.back_bw_url    ?? null, iqaScore: item.iqa_back_bw    ?? null },
-    { key: 'BFG', label: msg('UI_COMMON_FRONT_GRAY'), url: item.front_gray_url ?? null, iqaScore: item.iqa_front_gray ?? null },
+    { key: 'BFB', label: msg('UI_COMMON_FRONT_B_W'),  url: item.front_bw_url   ?? asset(specimen.front), iqaScore: item.iqa_front_bw   ?? null },
+    { key: 'BBB', label: msg('UI_COMMON_BACK_B_W'),   url: item.back_bw_url    ?? asset(specimen.back), iqaScore: item.iqa_back_bw    ?? null },
+    { key: 'BFG', label: msg('UI_COMMON_FRONT_GRAY'), url: item.front_gray_url ?? asset(specimen.front), iqaScore: item.iqa_front_gray ?? null },
   ]
   const chqFields = {
     payee:          item.ocr_fields?.payee,
@@ -814,6 +829,7 @@ export function PipelineLiveBoard({ fullscreenMode = false, bankName = 'ASTRA Ba
     [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((stage, i) => ({
       ...makeParticle(bankName),
       stage,
+      stageResults: seedStageResults(stage),
       stageProgress: 0.15 + (i % 3) * 0.25,   // stagger positions within each stage
     }))
   )
