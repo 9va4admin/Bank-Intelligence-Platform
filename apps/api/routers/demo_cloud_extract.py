@@ -47,19 +47,12 @@ router_v1 = APIRouter(prefix="/v1/cts/demo/cloud-extract", tags=["Demo — Cloud
 _HF_BASE_URL_FALLBACK = "https://router.huggingface.co/v1"
 
 _MODEL_MAPPING = {
-    "qwen-32b": "Qwen/Qwen3-VL-32B-Instruct:featherless-ai",
-    # Switched to ovhcloud (2026-09-17): featherless-ai returns 401/403
-    # (Cloudflare-blocked) for this account even with a valid, correctly-
-    # scoped token -- an account/provider-authorization gap on the
-    # featherless-ai side (see huggingface.co/settings/inference-providers),
-    # not a token or code problem. Re-checked live via
-    # https://huggingface.co/api/models/Qwen/Qwen2.5-VL-72B-Instruct
-    # ?expand[]=inferenceProviderMapping -- ovhcloud shows "status": "live"
-    # right now, contradicting the earlier note here that it was in an
-    # "error" state. Revert to featherless-ai (or try another provider) if
-    # ovhcloud regresses -- re-check the same URL first.
-    "qwen-72b": "Qwen/Qwen2.5-VL-72B-Instruct:ovhcloud",
-    "gemma-27b": "google/gemma-3-27b-it:featherless-ai",
+    "qwen-32b": "Qwen/Qwen3-VL-30B-A3B-Instruct:deepinfra",
+    # Providers drop models without notice. Checked live 2026-12-03 with a synthetic image; re-check at
+    # https://huggingface.co/api/models/<model>?expand[]=inferenceProviderMapping. Qwen3-VL-32B is no longer
+    # served by anyone, so the "32b" keys (kept for compatibility) now route to Qwen3-VL-30B-A3B.
+    "qwen-72b": "Qwen/Qwen2.5-VL-72B-Instruct:parasail",
+    "gemma-27b": "google/gemma-3-27b-it:deepinfra",
 }
 
 # Models that use the local YOLOv8 sig detector instead of VLM bbox guessing.

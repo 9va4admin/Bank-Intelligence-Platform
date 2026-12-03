@@ -16,8 +16,8 @@ fallbacks. Do not remove the config gate.
 
 Reuses the exact resolution pattern already proven working in
 apps/api/routers/demo_cloud_extract.py (Vault secret first, env var
-fallback for bare local dev, ovhcloud provider for qwen-72b since
-featherless-ai is Cloudflare-blocked for this account).
+fallback for bare local dev, parasail provider for qwen-72b (2026-12-03;
+ovhcloud stopped serving it).
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ log = structlog.get_logger()
 _HF_BASE_URL_FALLBACK = "https://router.huggingface.co/v1"
 
 _MODEL_MAPPING = {
-    "qwen-72b": "Qwen/Qwen2.5-VL-72B-Instruct:ovhcloud",
-    "qwen3-vl-32b": "Qwen/Qwen3-VL-32B-Instruct:featherless-ai",   # independent second opinion for payee re-read
+    "qwen-72b": "Qwen/Qwen2.5-VL-72B-Instruct:parasail",
+    "qwen3-vl-32b": "Qwen/Qwen3-VL-30B-A3B-Instruct:deepinfra",   # independent second opinion for payee re-read
 }
 
 

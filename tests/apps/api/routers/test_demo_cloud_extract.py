@@ -260,7 +260,7 @@ class TestHappyPath:
 
         assert response.status_code == 200
         call_kwargs = create_mock.call_args.kwargs
-        assert call_kwargs["model"] == "google/gemma-3-27b-it:featherless-ai"
+        assert call_kwargs["model"] == "google/gemma-3-27b-it:deepinfra"
 
     def test_strips_markdown_json_fence(self):
         client = _authed_client()
