@@ -84,15 +84,17 @@ function VerifyFieldRow({ label, fieldKey, meta, isDark }) {
     <div className="flex flex-col relative">
       <div className="flex items-center gap-1">
         <span className={`text-[10px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{label}</span>
-        <button type="button" onClick={() => setOpen(o => !o)}
-          className={`text-[10px] w-4 h-4 flex items-center justify-center rounded-full transition-colors ${isDark ? 'text-slate-500 hover:text-sky-400 hover:bg-sky-400/10' : 'text-slate-400 hover:text-sky-600 hover:bg-sky-100'}`}
-          title={msg('UI_OUTWARDREVIEWPANEL_AI_EXTRACTION_DETAIL_2')}
-        >ⓘ</button>
+        {meta && (
+          <button type="button" onClick={() => setOpen(o => !o)}
+            className={`text-[10px] w-4 h-4 flex items-center justify-center rounded-full transition-colors ${isDark ? 'text-slate-500 hover:text-sky-400 hover:bg-sky-400/10' : 'text-slate-400 hover:text-sky-600 hover:bg-sky-100'}`}
+            title={msg('UI_OUTWARDREVIEWPANEL_AI_EXTRACTION_DETAIL_2')}
+          >ⓘ</button>
+        )}
         {open && <ExtractionPopover meta={meta} isDark={isDark} onClose={() => setOpen(false)} />}
       </div>
       <div className="flex items-center gap-1.5 mt-0.5">
         <span className={`text-xs font-mono ${fieldKey === 'alterations' && meta?.extracted_value ? 'text-red-400 font-semibold' : (isDark ? 'text-slate-200' : 'text-slate-800')}`}>{val}</span>
-        <SourceBadge source={meta?.source ?? 'STP'} isDark={isDark} />
+        {meta && <SourceBadge source={meta.source ?? 'STP'} isDark={isDark} />}
       </div>
     </div>
   )
@@ -104,6 +106,7 @@ function buildFallbackMeta(ocr) {
   const fields = ['date', 'payee', 'amount_figures', 'amount_words', 'micr', 'alterations']
   const out = {}
   fields.forEach(k => {
+    if (ocr?.[k] == null || ocr[k] === '') return // never extracted: no source, model or confidence to claim
     out[k] = {
       extracted_value:      ocr?.[k] ?? '',
       extracted_confidence: 0.95,
@@ -360,7 +363,7 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
               <div className="grid grid-cols-2 gap-x-6 gap-y-4">
                 {ocrFieldDefs.map(([label, key]) => (
                   <VerifyFieldRow key={key} label={label} fieldKey={key}
-                    meta={meta[key] ?? { extracted_value: item.ocr_fields?.[key], source: 'STP', extracted_confidence: 1 }}
+                    meta={meta[key]}
                     isDark={isDark}
                   />
                 ))}
