@@ -50,6 +50,7 @@ from shared.utils.cheque_date import parse_cheque_date as _parse_cheque_date  # 
 from shared.utils.cheque_amount import parse_amount_figures  # noqa: E402
 with workflow.unsafe.imports_passed_through():
     from shared.messages import get_message
+    from modules.cts.outward_extracted import build_extracted_fields
 
 
 def _validate_cheque_date(date_str):
@@ -203,6 +204,7 @@ class OutwardScanWorkflow:
             record_outward_scan_event, RecordScanEventInput,
         )
         self._outward_steps: list[StepResult] = []
+        self._extracted: dict = {}
         _started_at = workflow.now().timestamp()
         wf_id = workflow.info().workflow_id
 
@@ -234,7 +236,9 @@ class OutwardScanWorkflow:
                     branch_id=getattr(inp, "branch_id", None),
                     session_id=getattr(inp, "session_id", None),
                     micr_suffix=micr_suffix if micr_suffix else None,
-                    amount_range=None,
+                    amount_range=self._extracted.get("amount_figures"),
+                    payee_display=self._extracted.get("payee"),
+                    extracted_fields=self._extracted,
                     outcome=result.outcome,
                     lot_id=result.lot_number,
                     mismatch_id=result.mismatch_id,
@@ -333,6 +337,10 @@ class OutwardScanWorkflow:
             retry_policy=_AI_RETRY,
         )
         micr_line = ocr_result.micr_line
+        self._extracted = build_extracted_fields(
+            payee=getattr(ocr_result, "payee", None), amount_figures=ocr_result.amount_figures,
+            date=getattr(ocr_result, "date", None), micr_line=micr_line,
+            account_number=getattr(ocr_result, "account_number", None))
         instrument_category = ocr_result.instrument_category
         scanner_amount_str = ocr_result.amount_figures
         # Normalised numeric form ("10,00,000/-" -> "1000000"); None when OCR text is not an amount.
@@ -1111,6 +1119,9 @@ class OutwardScanWorkflow:
             retry_policy=_AI_RETRY,
         )
 
+        self._extracted = build_extracted_fields(
+            payee=vision_result.payee, amount_figures=vision_result.amount_figures,
+            date=vision_result.date, micr_line=inp.micr_hardware_raw)
         if vision_result.outcome == "HUMAN_REVIEW":
             log.info("outward_scan_workflow.cr120.human_review",
                      scan_id=inp.scan_id, bank_id=inp.bank_id,

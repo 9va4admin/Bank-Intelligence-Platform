@@ -125,6 +125,7 @@ class OutwardQueueItem(BaseModel):
     branch_id: Optional[str] = None
     lot_id: Optional[str] = None
     instrument_category: str = "CHEQUE"   # "CHEQUE" | "DEMAND_DRAFT"
+    extracted_fields: Optional[dict] = None   # masked values read from the instrument; source MANUAL if typed in
     assigned_to: Optional[str] = None     # reviewer holding the item (allocation lock), if any
     assigned_to_me: Optional[bool] = None  # True when the caller holds it
     pu_id: Optional[str] = None           # the processing unit of the item's branch
@@ -430,7 +431,7 @@ _OUTWARD_Q_ROLES = {"ops_reviewer", "ops_manager", "bank_it_admin", "branch_mana
 SQL_MAKER_QUEUE = ("SELECT instrument_id, scan_id AS cheque_number, NULL::text AS account_display, "
                    "payee_display, amount_range, outcome AS status, NULL::float AS fraud_score, "
                    "NULL::float AS ocr_confidence, reject_reason AS review_reason, "
-                   "scanned_at::text AS received_at, branch_id, lot_id, instrument_category, "
+                   "scanned_at::text AS received_at, branch_id, lot_id, instrument_category, extracted_fields::text AS extracted_fields, "
                    "EXTRACT(EPOCH FROM (now() - scanned_at)) AS age_seconds, "
                    "(SELECT b.pu_id FROM cts.branches b WHERE b.bank_id = outward_scan_events.bank_id "
                    "AND b.branch_id = outward_scan_events.branch_id LIMIT 1) AS pu_id "
@@ -743,6 +744,7 @@ async def get_outward_human_review_queue(
             branch_id=r["branch_id"],
             lot_id=r.get("lot_id"),
             instrument_category=r["instrument_category"] or "CHEQUE",
+            extracted_fields=_json_object(r.get("extracted_fields")),
             assigned_to=holders.get(r["instrument_id"]),
             assigned_to_me=holders.get(r["instrument_id"]) == ctx.user_id,
             pu_id=r.get("pu_id"),
@@ -753,6 +755,14 @@ async def get_outward_human_review_queue(
         for r in rows
     ]
     return OutwardQueueResponse(bank_id=bank_id, items=items, total=len(items))
+
+
+def _json_object(raw) -> Optional[dict]:
+    try:
+        value = json.loads(raw) if raw else None
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 async def _cts_config(request: Request, bank_id: str) -> dict:

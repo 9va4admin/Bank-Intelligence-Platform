@@ -14,6 +14,7 @@
  * which PUs) is a backend RBAC feature — see the note at the bottom of this file.
  */
 import { scanIdFromInstrumentId } from '../utils/scanId'
+import { extractedToRow } from '../utils/extractedFields'
 import { csrfHeader } from '../../../shared/api/csrf'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import AppShell from '../../../shared/layout/AppShell'
@@ -449,7 +450,7 @@ export default function CTSOutwardQueue() {
         fraud_score:    i.fraud_score   ?? 0,
         ocr_confidence: i.ocr_confidence ?? 0,
         received_at:    i.received_at,
-        ocr_fields:     {},
+        ...extractedToRow(i.extracted_fields),
         front_bw_url:   scanImgUrl(i.instrument_id, 'front_bw'),
         front_gray_url: scanImgUrl(i.instrument_id, 'front_gray'),
         back_bw_url:    scanImgUrl(i.instrument_id, 'rear_bw'),

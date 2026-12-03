@@ -1177,6 +1177,7 @@ class RecordScanEventInput(BaseModel):
     mismatch_fields: Optional[list[str]] = None
     reject_reason: Optional[str] = None
     instrument_category: str = "CHEQUE"   # "CHEQUE" | "DEMAND_DRAFT" — from ocr_extract
+    extracted_fields: Optional[dict] = None   # masked values only, see modules/cts/outward_extracted.py
 
 
 @activity.defn(name="record_outward_scan_event")
@@ -1191,6 +1192,8 @@ async def record_outward_scan_event(inp: RecordScanEventInput) -> None:
             await config_service.initialise()
         dsn = await config_service.get_secret("db.cts.dsn")
 
+        import json
+
         import asyncpg
         try:
             conn = await asyncpg.connect(dsn)
@@ -1201,13 +1204,14 @@ async def record_outward_scan_event(inp: RecordScanEventInput) -> None:
                         (bank_id, branch_id, session_id, scan_id, instrument_id,
                          micr_suffix, payee_display, amount_range, outcome,
                          lot_id, mismatch_id, mismatch_fields, reject_reason,
-                         instrument_category)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                         instrument_category, extracted_fields)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
                     """,
                     inp.bank_id, inp.branch_id, inp.session_id, inp.scan_id,
                     inp.instrument_id, inp.micr_suffix, inp.payee_display,
                     inp.amount_range, inp.outcome, inp.lot_id, inp.mismatch_id,
                     inp.mismatch_fields, inp.reject_reason, inp.instrument_category,
+                    json.dumps(inp.extracted_fields) if inp.extracted_fields else None,
                 )
             finally:
                 await conn.close()

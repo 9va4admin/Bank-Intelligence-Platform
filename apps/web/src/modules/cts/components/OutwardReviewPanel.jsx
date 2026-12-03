@@ -43,18 +43,22 @@ function ExtractionPopover({ meta, isDark, onClose }) {
     >
       <div className={`text-[9px] uppercase tracking-widest mb-2 ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{msg('UI_OUTWARDREVIEWPANEL_AI_EXTRACTION_DETAIL')}</div>
       <div className="space-y-1.5">
-        <div className="flex justify-between">
-          <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{msg('UI_OUTWARDREVIEWPANEL_EXTRACTED_BY')}</span>
-          <span className={`font-mono ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{meta?.extracted_by ?? msg('UI_OUTWARDREVIEWPANEL_GOT_OCR2_0')}</span>
-        </div>
+        {meta?.extracted_by && (
+          <div className="flex justify-between">
+            <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{msg('UI_OUTWARDREVIEWPANEL_EXTRACTED_BY')}</span>
+            <span className={`font-mono ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{meta.extracted_by}</span>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{msg('UI_OUTWARDREVIEWPANEL_RAW_VALUE')}</span>
           <span className={`font-mono font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>{String(meta?.extracted_value ?? '—')}</span>
         </div>
-        <div className="flex justify-between">
-          <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{msg('UI_COMMON_CONFIDENCE')}</span>
-          <span className={`font-mono font-semibold ${confColor}`}>{confPct}%</span>
-        </div>
+        {meta?.extracted_confidence != null && (
+          <div className="flex justify-between">
+            <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{msg('UI_COMMON_CONFIDENCE')}</span>
+            <span className={`font-mono font-semibold ${confColor}`}>{confPct}%</span>
+          </div>
+        )}
       </div>
     </div>
   )
