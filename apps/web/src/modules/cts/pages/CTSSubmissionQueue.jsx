@@ -2,6 +2,7 @@
  * CTSSubmissionQueue — Submission stage (Stage 3).
  * Cheque image visible in the detail panel via tabs: Front | Back | Pay-in Slip | Fields.
  */
+import { scanIdFromInstrumentId } from '../utils/scanId'
 import { BANK_CONFIG } from '../../../shared/config/bank.config'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useMutation } from '@tanstack/react-query'
@@ -38,7 +39,7 @@ function useOutwardQueue({ pollEnabled }) {
 }
 
 function _scanImgUrl(instrumentId, view = 'front_bw') {
-  const scanId = (instrumentId ?? '').replace(/^INS-/, '')
+  const scanId = scanIdFromInstrumentId(instrumentId)
   return `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanId)}&view=${view}`
 }
 

@@ -13,6 +13,7 @@
  * tag on every row. Real per-user branch/PU visibility scoping (who is mapped to
  * which PUs) is a backend RBAC feature — see the note at the bottom of this file.
  */
+import { scanIdFromInstrumentId } from '../utils/scanId'
 import { csrfHeader } from '../../../shared/api/csrf'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import AppShell from '../../../shared/layout/AppShell'
@@ -423,7 +424,7 @@ export default function CTSOutwardQueue() {
 
       // Mapper: produces the shape OutwardRow / STPSuccessRow expect
       const scanImgUrl = (instrumentId, view = 'front_bw') => {
-        const scanId = instrumentId.replace(/^INS-/, '')
+        const scanId = scanIdFromInstrumentId(instrumentId)
         return `${API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanId)}&view=${view}`
       }
       const toRow = (i) => ({

@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import { scanIdFromInstrumentId } from '../utils/scanId'
 import AppShell from '../../../shared/layout/AppShell'
 import { useTheme } from '../../../shared/theme/ThemeContext'
 import { useBankContext } from '../../../shared/context/BankContext'
@@ -713,8 +714,8 @@ export default function CTSPresentment() {
           image_bw: null,
           images_all: [],
           arrived_at: null,
-          front_bw_url:   `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent((i.id || '').replace(/^INS-/, ''))}&view=front_bw`,
-          front_gray_url: `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent((i.id || '').replace(/^INS-/, ''))}&view=front_gray`,
+          front_bw_url:   `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanIdFromInstrumentId(i.id))}&view=front_bw`,
+          front_gray_url: `${_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanIdFromInstrumentId(i.id))}&view=front_gray`,
         })))
       }
       if (sesRes.ok) {

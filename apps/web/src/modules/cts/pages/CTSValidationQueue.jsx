@@ -4,6 +4,7 @@
  * Source column removed — instrument cell left-border colour codes STP (emerald) vs VERIFIED (sky).
  * Actions are icon buttons: ✓ approve · ↩ return (opens reason dropdown).
  */
+import { scanIdFromInstrumentId } from '../utils/scanId'
 import { BANK_CONFIG } from '../../../shared/config/bank.config'
 import { csrfHeader } from '../../../shared/api/csrf'
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -768,7 +769,7 @@ const _OUTCOME_STAGE = {
 // Adapts a live outward decision row into the instrument shape the page renders
 // scanId is derived by stripping the "INS-" prefix the scanner agent prepends.
 function _scanImageUrl(instrumentId, view = 'front_bw') {
-  const scanId = instrumentId.replace(/^INS-/, '')
+  const scanId = scanIdFromInstrumentId(instrumentId)
   return `${_VQ_API_BASE}/v1/cts/outward/scan/image?scan_id=${encodeURIComponent(scanId)}&view=${view}`
 }
 
