@@ -448,7 +448,7 @@ export default function CTSOutwardQueue() {
         reject_reason:  i.review_reason ?? i.outcome,
         review_reason:  i.review_reason ?? '',
         fraud_score:    i.fraud_score   ?? 0,
-        ocr_confidence: i.ocr_confidence ?? 0,
+        ocr_confidence: i.ocr_confidence ?? null,
         received_at:    i.received_at,
         ...extractedToRow(i.extracted_fields),
         front_bw_url:   scanImgUrl(i.instrument_id, 'front_bw'),

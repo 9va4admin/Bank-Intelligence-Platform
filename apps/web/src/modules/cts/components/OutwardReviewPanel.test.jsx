@@ -20,3 +20,25 @@ describe('OutwardReviewPanel OCR fields', () => {
     expect(screen.getAllByText(msg('UI_COMMON_STP'))).toHaveLength(1)
   })
 })
+
+describe('OutwardReviewPanel when nothing was checked', () => {
+  const open = (tab) => {
+    render(<OutwardReviewPanel item={{ instrument_id: 'INST-1', ocr_fields: { date: '03-12-2026' }, fields_meta: {}, ocr_confidence: null }}
+      onDecision={() => {}} isDark={false} />)
+    fireEvent.click(screen.getByRole('button', { name: tab }))
+  }
+
+  it('reports no scores, verdicts or models on AI analysis', () => {
+    open(/ai analysis/i)
+    expect(screen.queryByText('0%')).toBeNull()
+    expect(screen.queryByText(/⚠|✓/)).toBeNull()
+    expect(screen.queryByText('GOT-OCR2.0')).toBeNull()
+    expect(screen.queryByText(msg('UI_OUTWARDREVIEWPANEL_FIELD_CONFIDENCE'))).toBeNull()
+  })
+
+  it('passes or fails nothing on CTS-2010 beyond what is known', () => {
+    open(/cts-2010/i)
+    expect(screen.queryByText('✗')).toBeNull()
+    expect(screen.getAllByText('✓')).toHaveLength(1) // the date that was read
+  })
+})

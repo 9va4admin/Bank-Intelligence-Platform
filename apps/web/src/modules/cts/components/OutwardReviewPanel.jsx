@@ -125,6 +125,12 @@ function buildFallbackMeta(ocr) {
 // ── Score pill (AI confidence card) ──────────────────────────────────────────
 
 function ScorePill({ label, value, isDark }) {
+  if (value == null) return (
+    <div className={`rounded-lg border px-3 py-2 text-center ${isDark ? 'border-white/10 text-slate-500' : 'border-slate-200 text-slate-400'}`}>
+      <div className="text-sm font-bold">{msg('UI_REVIEWPANEL_N_A')}</div>
+      <div className="text-[10px]">{label}</div>
+    </div>
+  )
   const pct = Math.round((value ?? 0) * 100)
   const color = (value ?? 0) >= 0.95 ? 'emerald' : (value ?? 0) >= 0.85 ? 'amber' : 'red'
   const colors = {
@@ -399,18 +405,18 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
             {/* Image + content checks */}
             <div className="space-y-2">
               {[
-                { label: msg('UI_OUTWARDREVIEWPANEL_IMAGE_QUALITY_85'),     ok: overallIqa != null && overallIqa >= 0.85 },
-                { label: msg('UI_OUTWARDREVIEWPANEL_MICR_LINE_EXTRACTED'),      ok: !!item.ocr_fields?.micr },
-                { label: msg('UI_OUTWARDREVIEWPANEL_DATE_PRESENT_PARSEABLE'), ok: !!item.ocr_fields?.date },
-                { label: msg('UI_OUTWARDREVIEWPANEL_PAYEE_NAME_PRESENT'),       ok: !!item.ocr_fields?.payee },
-                { label: msg('UI_OUTWARDREVIEWPANEL_AMOUNT_IN_FIGURES'),        ok: !!item.ocr_fields?.amount_figures },
-                { label: msg('UI_OUTWARDREVIEWPANEL_AMOUNT_IN_WORDS'),          ok: !!item.ocr_fields?.amount_words },
-                { label: msg('UI_OUTWARDREVIEWPANEL_ALTERATION_CHECK'),         ok: !item.ocr_fields?.alterations },
-                { label: msg('UI_OUTWARDREVIEWPANEL_ENDORSEMENT_STAMP'),        ok: item.has_endorsement !== false },
+                { label: msg('UI_OUTWARDREVIEWPANEL_IMAGE_QUALITY_85'),     ok: overallIqa == null ? null : overallIqa >= 0.85 },
+                { label: msg('UI_OUTWARDREVIEWPANEL_MICR_LINE_EXTRACTED'),      ok: item.ocr_fields?.micr ? true : item.checks ? false : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_DATE_PRESENT_PARSEABLE'), ok: item.ocr_fields?.date ? true : item.checks ? false : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_PAYEE_NAME_PRESENT'),       ok: item.ocr_fields?.payee ? true : item.checks ? false : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_AMOUNT_IN_FIGURES'),        ok: item.ocr_fields?.amount_figures ? true : item.checks ? false : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_AMOUNT_IN_WORDS'),          ok: item.ocr_fields?.amount_words ? true : item.checks ? false : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_ALTERATION_CHECK'),         ok: item.ocr_fields?.alterations ? false : item.checks ? true : null },
+                { label: msg('UI_OUTWARDREVIEWPANEL_ENDORSEMENT_STAMP'),        ok: item.has_endorsement ?? null },
               ].map(({ label, ok }) => (
-                <div key={label} className={`flex items-center justify-between px-4 py-2.5 rounded-lg ${ok ? (isDark ? 'bg-emerald-500/5 border border-emerald-500/15' : 'bg-emerald-50 border border-emerald-200') : (isDark ? 'bg-red-500/5 border border-red-500/15' : 'bg-red-50 border border-red-200')}`}>
+                <div key={label} className={`flex items-center justify-between px-4 py-2.5 rounded-lg ${ok == null ? th.glass : ok ? (isDark ? 'bg-emerald-500/5 border border-emerald-500/15' : 'bg-emerald-50 border border-emerald-200') : (isDark ? 'bg-red-500/5 border border-red-500/15' : 'bg-red-50 border border-red-200')}`}>
                   <span className={`text-xs ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{label}</span>
-                  <span className={`text-sm ${ok ? 'text-emerald-400' : 'text-red-400'}`}>{ok ? '✓' : '✗'}</span>
+                  <span className={`text-sm ${ok == null ? th.lbl : ok ? 'text-emerald-400' : 'text-red-400'}`}>{ok == null ? '—' : ok ? '✓' : '✗'}</span>
                 </div>
               ))}
             </div>
@@ -461,7 +467,8 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
               </div>
             </div>
 
-            {/* Field confidence */}
+                        {/* Field confidence */}
+            {Object.values(meta).some(m => m?.extracted_confidence != null) && (
             <div>
               <div className={`text-[10px] font-semibold uppercase tracking-wider mb-2.5 ${th.lbl}`}>{msg('UI_OUTWARDREVIEWPANEL_FIELD_CONFIDENCE')}</div>
               <div className={`rounded-lg border overflow-hidden text-[11px] ${isDark ? 'border-white/10' : 'border-slate-200'}`}>
@@ -484,14 +491,17 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
                 })}
               </div>
             </div>
+            )}
 
             {/* Risk signals */}
             <div>
               <div className={`text-[10px] font-semibold uppercase tracking-wider mb-2 ${th.lbl}`}>{msg('UI_COMMON_RISK_SIGNALS')}</div>
               <div className={`rounded-lg border p-3 space-y-2 text-[11px] ${
-                (!item.checks?.cts_valid || !item.checks?.date_valid || !item.checks?.signature_present)
-                  ? (isDark ? 'bg-red-500/8 border-red-500/25' : 'bg-red-50 border-red-300')
-                  : (isDark ? 'bg-emerald-500/5 border-emerald-500/15' : 'bg-emerald-50 border-emerald-200')
+                !item.checks
+                  ? th.glass
+                  : (!item.checks.cts_valid || !item.checks.date_valid || !item.checks.signature_present)
+                    ? (isDark ? 'bg-red-500/8 border-red-500/25' : 'bg-red-50 border-red-300')
+                    : (isDark ? 'bg-emerald-500/5 border-emerald-500/15' : 'bg-emerald-50 border-emerald-200')
               }`}>
                 {[
                   { label: msg('UI_OUTWARDREVIEWPANEL_SIGNATURE_PRESENT'),   val: item.checks?.signature_present  ? '✓ Detected' : '⚠ Missing', warn: !item.checks?.signature_present  },
@@ -499,10 +509,10 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
                   { label: msg('UI_OUTWARDREVIEWPANEL_DATE_VALID'),            val: item.checks?.date_valid         ? '✓ Valid'    : '⚠ Invalid',  warn: !item.checks?.date_valid         },
                   { label: msg('UI_OUTWARDREVIEWPANEL_CTS_2010_COMPLIANT'),    val: item.checks?.cts_valid          ? '✓ Pass'     : '⚠ Fail',     warn: !item.checks?.cts_valid          },
                   { label: msg('UI_COMMON_ALTERATION_DETECTED'),   val: item.ocr_fields?.alterations    ? '⚠ Yes'      : '✓ None',     warn: !!item.ocr_fields?.alterations   },
-                ].map(({ label, val, warn }) => (
+                ].map(c => (item.checks ? c : { ...c, val: '—', warn: null })).map(({ label, val, warn }) => (
                   <div key={label} className="flex items-center justify-between">
                     <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>{label}</span>
-                    <span className={`font-mono font-semibold ${warn ? (isDark ? 'text-red-400' : 'text-red-700') : (isDark ? 'text-emerald-400' : 'text-emerald-700')}`}>{val}</span>
+                    <span className={`font-mono font-semibold ${warn == null ? th.lbl : warn ? (isDark ? 'text-red-400' : 'text-red-700') : (isDark ? 'text-emerald-400' : 'text-emerald-700')}`}>{val}</span>
                   </div>
                 ))}
               </div>
@@ -537,7 +547,8 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
               </div>
             )}
 
-            {/* Model attribution */}
+                        {/* Model attribution */}
+            {item.ocr_confidence != null && (
             <div>
               <div className={`text-[10px] font-semibold uppercase tracking-wider mb-2 ${th.lbl}`}>{msg('UI_COMMON_MODEL_ATTRIBUTION')}</div>
               <div className="space-y-1.5 text-[11px]">
@@ -553,6 +564,7 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
                 ))}
               </div>
             </div>
+            )}
           </div>
         )}
 
