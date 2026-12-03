@@ -298,4 +298,6 @@ class AuthService:
             pu_ids=c.pu_ids,
             branch_ids=c.branch_ids,
             mfa_authenticated=mfa_authenticated,
+            # Only a renewal of a full session keeps the CSRF token; completing MFA still gets a new one.
+            csrf_token=c.csrf_token if c.mfa_authenticated else None,
         )

@@ -290,3 +290,36 @@ class TestLogoutRevocation:
         # If key exists, TTL was written (we can't inspect setex TTL in fake,
         # but asserting the key is present proves the write happened)
         assert f"revoked:session:{issued.session_id}" in redis.data
+
+
+class TestRefreshForActiveUsers:
+    """The web app renews the session while the user works, so refresh must respect sign-out and keep other tabs working."""
+
+    def _refresh(self, client, issued):
+        client.cookies.clear()
+        client.cookies.set("astra_session", issued.token)
+        return client.post("/v1/auth/refresh")
+
+    def test_refresh_keeps_the_csrf_token(self):
+        client, ss = _client_with_redis(_FakeRedis())
+        from apps.api.routers import auth as auth_mod
+        svc = AuthService(connector=_FakeConnector(), mfa=TOTPMFAService(_MfaStore(), "ASTRA"), session_service=ss,
+                          account_store=_FakeAccounts())
+        client.app.dependency_overrides[auth_mod.get_auth_service] = lambda: svc
+        issued = _issue_full(ss)
+        r = self._refresh(client, issued)
+        assert r.status_code == 200
+        assert r.json()["csrf_token"] == issued.csrf_token
+
+    def test_a_signed_out_session_cannot_be_renewed(self):
+        redis = _FakeRedis()
+        client, ss = _client_with_redis(redis)
+        from apps.api.routers import auth as auth_mod
+        svc = AuthService(connector=_FakeConnector(), mfa=TOTPMFAService(_MfaStore(), "ASTRA"), session_service=ss,
+                          account_store=_FakeAccounts())
+        client.app.dependency_overrides[auth_mod.get_auth_service] = lambda: svc
+        issued = _issue_full(ss)
+        redis.data[f"revoked:session:{issued.session_id}"] = "1"
+        r = self._refresh(client, issued)
+        assert r.status_code == 401
+        assert "astra_session" not in r.headers.get("set-cookie", "")

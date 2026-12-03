@@ -166,6 +166,25 @@ def _claims_from_cookie(
     return claims
 
 
+async def _is_revoked(request: Request, session_id: str) -> bool:
+    """Redis first, the database when Redis is missing or failing. If a store that is configured cannot answer, do not renew."""
+    redis = getattr(request.app.state, "redis_cts", None)
+    if redis is not None:
+        try:
+            return bool(await redis.exists(f"revoked:session:{session_id}"))
+        except Exception as exc:
+            log.warning("auth.revocation_check_redis_failed", error=str(exc))
+    db = getattr(request.app.state, "db_pool_cts", None)
+    if db is not None:
+        try:
+            row = await db.fetchrow("SELECT 1 FROM cts.revoked_sessions WHERE session_id = $1 AND expires_at > now()", session_id)
+            return row is not None
+        except Exception as exc:
+            log.warning("auth.revocation_check_db_failed", error=str(exc))
+            return True
+    return redis is not None
+
+
 # --------------------------------------------------------------------------- #
 # Routes
 # --------------------------------------------------------------------------- #
@@ -270,6 +289,9 @@ async def refresh(
     auth_service: AuthService = Depends(get_auth_service),
 ) -> AuthOkResponse:
     claims = _claims_from_cookie(request, session_service, require_mfa=True)
+    # A signed-out session must not be renewable: this route reads the cookie itself, so it checks revocation itself.
+    if await _is_revoked(request, claims.session_id):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=get_message("API_INVALID_SESSION"))
     try:
         new = await auth_service.refresh(claims)
     except InvalidSessionError:

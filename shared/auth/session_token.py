@@ -101,6 +101,7 @@ class SessionTokenService:
         mfa_authenticated: bool,
         pu_ids: Optional[list[str]] = None,
         branch_ids: Optional[list[str]] = None,
+        csrf_token: Optional[str] = None,
     ) -> IssuedSession:
         if self._priv is None:
             raise RuntimeError(get_message("PLATFORM_SESSIONTOKENSERVICE_HAS_NO_PRIVATE_K"))
@@ -108,7 +109,7 @@ class SessionTokenService:
         now = int(time.time())
         exp = now + self._ttl
         session_id = secrets.token_urlsafe(_SESSION_ID_BYTES)
-        csrf = secrets.token_urlsafe(_CSRF_BYTES)
+        csrf = csrf_token or secrets.token_urlsafe(_CSRF_BYTES)   # a renewal keeps it, so other open tabs keep working
         zones = list(pu_ids or [])
 
         payload = {

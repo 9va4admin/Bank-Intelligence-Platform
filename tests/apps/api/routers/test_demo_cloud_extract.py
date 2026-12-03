@@ -618,3 +618,53 @@ class TestRerouteIndicTextFieldsTriggersOnNull:
         mock_zones.assert_not_called()
         assert rerouted is None
         assert updated == parsed
+
+
+class TestCloudModelUsesLocalSignatureDetector:
+    """The cloud model reads the fields; the signature is located and cleaned locally (same as Sig Batch Test)."""
+
+    _EXTRACTION = {"payee_name": "Test Payee", "signature_present": True, "signature_bboxes": [[0.1, 0.1, 0.4, 0.4]]}
+
+    def _post(self, detector_result):
+        from PIL import ImageDraw
+        img = Image.new("RGB", (400, 200), "white")
+        d = ImageDraw.Draw(img)
+        for k in range(6):
+            d.line((250 + k * 12, 130, 262 + k * 12, 165, 274 + k * 12, 135), fill="black", width=3)
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+
+        async def _no_strip(crop, bank_id):
+            return crop
+
+        mod = "apps.api.routers.demo_cloud_extract"
+        with patch("shared.config.config_service.config_service.get_secret", new=AsyncMock(return_value="hf_fake_token")), \
+             patch("openai.AsyncOpenAI") as cls, \
+             patch(f"{mod}._call_sig_detector", new=AsyncMock(return_value=detector_result)) as detector, \
+             patch(f"{mod}._strip_boilerplate_text_via_ocr", new=_no_strip):
+            inst = AsyncMock()
+            inst.chat.completions.create = AsyncMock(return_value=_mock_hf_response(json.dumps(self._EXTRACTION)))
+            cls.return_value = inst
+            r = _authed_client().post("/v1/cts/demo/cloud-extract", params={"model": "qwen-72b"},
+                                      files={"file": ("c.png", io.BytesIO(buf.getvalue()), "image/png")})
+        assert r.status_code == 200
+        return r.json(), detector
+
+    def test_crop_comes_from_the_detector_box(self):
+        body, detector = self._post(([{"bbox": [0.6, 0.6, 0.85, 0.85]}], True))
+        detector.assert_awaited_once()
+        assert len(body["signature_crops"]) == 1
+        assert body["signature_bboxes"] == [[0.6, 0.6, 0.85, 0.85]]
+        assert body["signature_count"] == 1
+        assert not body["signature_crops_estimated"]
+
+    def test_detector_offline_falls_back_to_the_model_box_and_says_estimated(self):
+        body, _ = self._post(([], False))
+        assert len(body["signature_crops"]) == 1
+        assert body["signature_crops_estimated"] is True
+
+    def test_detector_finds_nothing_so_no_crop_is_guessed(self):
+        body, _ = self._post(([], True))
+        assert body["signature_crops"] is None
+        assert body["signature_bboxes"] is None
+        assert body["signature_present"] is True

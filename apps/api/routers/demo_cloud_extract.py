@@ -768,6 +768,42 @@ async def _call_sig_detector(
         return [], False
 
 
+async def _crops_from_detections(pil_img: Image.Image, detections: list[dict], bank_id: str) -> tuple[list[str], list[list[float]]]:
+    """Cleaned signature crops ``(crops_b64, bboxes)`` for the detector's boxes.
+
+    The one cropping path for every option on the demo screens, so they all show the same image for the same cheque.
+    """
+    iw, ih = pil_img.size
+    crops: list[str] = []
+    bboxes: list[list[float]] = []
+    for det in detections:
+        bbox = det.get("bbox", [])
+        if len(bbox) != 4:
+            continue
+        x1, y1, x2, y2 = bbox
+        # The detector returns tight stroke-only boxes: pad so thin ascenders and trailing strokes are not clipped.
+        # The denoiser removes any printed name that falls into the extra bottom strip.
+        crop = pil_img.crop((max(0, int((x1 - 0.008) * iw)), max(0, int((y1 - 0.025) * ih)),
+                             min(iw, int((x2 + 0.015) * iw)), min(ih, int((y2 + 0.035) * ih))))
+        crop = _denoise_sig_crop(crop)
+        crop = await _strip_boilerplate_text_via_ocr(crop, bank_id)
+        if not _has_real_signature(crop):
+            log.info("demo.cloud_extract.no_sig_after_denoise", bbox=bbox)
+            continue
+        buf = io.BytesIO()
+        crop.save(buf, format="PNG")
+        crops.append(base64.b64encode(buf.getvalue()).decode())
+        bboxes.append([round(v, 4) for v in bbox])
+    return crops, bboxes
+
+
+async def _local_sig_crops(pil_img: Image.Image, bank_id: str) -> tuple[list[str], list[list[float]], bool]:
+    """Find signatures with the local detector: ``(crops_b64, bboxes, detector_available)``."""
+    detections, available = await _call_sig_detector(pil_img, bank_id)
+    crops, bboxes = await _crops_from_detections(pil_img, detections, bank_id)
+    return crops, bboxes, available
+
+
 def _clean_json_response(raw_text: str) -> str:
     cleaned = raw_text.strip()
     if cleaned.startswith("```json"):
@@ -1744,33 +1780,7 @@ async def _extract_yolov8_sig(
     )
 
     # ── Step 2: build sig crop from YOLOv8 bboxes ────────────────────────
-    signature_crops: list[str] = []
-    sig_bboxes_out: list[list[float]] = []
-
-    # YOLOv8 returns tight stroke-only bboxes — crop with generous padding so
-    # thin hairline ascenders (top) and trailing horizontal strokes (right/bottom)
-    # are not clipped.  The denoiser removes any printed name that falls in the
-    # expanded bottom strip.
-    for det in yolo_detections:
-        bbox = det.get("bbox", [])
-        if len(bbox) != 4:
-            continue
-        x1, y1, x2, y2 = bbox
-        cx1 = max(0,  int((x1 - 0.008) * iw))    # 0.8 % left
-        cy1 = max(0,  int((y1 - 0.025) * ih))     # 2.5 % top  — captures thin ascender hairlines
-        cx2 = min(iw, int((x2 + 0.015) * iw))     # 1.5 % right — captures trailing horizontal strokes
-        cy2 = min(ih, int((y2 + 0.035) * ih))     # 3.5 % bottom — captures descending curvature; denoiser removes printed name
-        crop = pil_img.crop((cx1, cy1, cx2, cy2))
-        crop = _denoise_sig_crop(crop)
-        crop = await _strip_boilerplate_text_via_ocr(crop, ctx.bank_id)
-        # Skip if denoised crop is nearly empty — no real handwritten signature
-        if not _has_real_signature(crop):
-            log.info("demo.cloud_extract.no_sig_after_denoise", bbox=bbox)
-            continue
-        buf = io.BytesIO()
-        crop.save(buf, format="PNG")
-        signature_crops.append(base64.b64encode(buf.getvalue()).decode())
-        sig_bboxes_out.append([round(v, 4) for v in bbox])
+    signature_crops, sig_bboxes_out = await _crops_from_detections(pil_img, yolo_detections, ctx.bank_id)
 
     if sig_bboxes_out:
         parsed["signature_present"]  = True
@@ -1823,29 +1833,7 @@ async def _extract_yolov8_sig_only(
             ),
         )
 
-    signature_crops: list[str] = []
-    sig_bboxes_out: list[list[float]] = []
-
-    for det in yolo_detections:
-        bbox = det.get("bbox", [])
-        if len(bbox) != 4:
-            continue
-        x1, y1, x2, y2 = bbox
-        cx1 = max(0,  int((x1 - 0.008) * iw))    # 0.8 % left
-        cy1 = max(0,  int((y1 - 0.025) * ih))     # 2.5 % top  — captures thin ascender hairlines
-        cx2 = min(iw, int((x2 + 0.015) * iw))     # 1.5 % right — captures trailing horizontal strokes
-        cy2 = min(ih, int((y2 + 0.035) * ih))     # 3.5 % bottom — captures descending curvature; denoiser removes printed name
-        crop = pil_img.crop((cx1, cy1, cx2, cy2))
-        crop = _denoise_sig_crop(crop)
-        crop = await _strip_boilerplate_text_via_ocr(crop, ctx.bank_id)
-        # Skip if denoised crop is nearly empty — no real handwritten signature
-        if not _has_real_signature(crop):
-            log.info("demo.cloud_extract.no_sig_after_denoise", bbox=bbox)
-            continue
-        buf = io.BytesIO()
-        crop.save(buf, format="PNG")
-        signature_crops.append(base64.b64encode(buf.getvalue()).decode())
-        sig_bboxes_out.append([round(v, 4) for v in bbox])
+    signature_crops, sig_bboxes_out = await _crops_from_detections(pil_img, yolo_detections, ctx.bank_id)
 
     log.info("demo.cloud_extract.yolo_only_done",
              bank_id=ctx.bank_id, crops=len(signature_crops))
@@ -2184,7 +2172,18 @@ async def cloud_extract_cheque(
     # _sig_zone_from_image when no bbox is available.
     signature_crops: list[str] = []
     crops_estimated = False
+    detector_available = False
     if parsed.get("signature_present") == True and pil_img is not None:
+        # The language model reads text well but places boxes badly, so the local detector finds the signature.
+        local_crops, local_bboxes, detector_available = await _local_sig_crops(pil_img, ctx.bank_id)
+        if detector_available:
+            # Nothing found means no crop: never fall back to a guessed box while the detector is working.
+            signature_crops = local_crops
+            parsed["signature_bboxes"] = local_bboxes or None
+            if local_bboxes:
+                parsed["signature_count"] = len(local_bboxes)
+
+    if parsed.get("signature_present") == True and pil_img is not None and not detector_available:
         try:
             sig_bboxes = parsed.get("signature_bboxes") or []
             iw, ih = pil_img.size
@@ -2215,6 +2214,7 @@ async def cloud_extract_cheque(
             buf = io.BytesIO()
             crop.save(buf, format="PNG")
             signature_crops.append(base64.b64encode(buf.getvalue()).decode())
+            crops_estimated = True
         except Exception as exc:
             log.warning("demo.cloud_extract.sig_crop_failed", bank_id=ctx.bank_id, error=str(exc))
 

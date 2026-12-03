@@ -13,6 +13,11 @@ import { msg } from '../messages'
 
 const AuthContext = createContext(null)
 
+// The server session lasts 15 minutes. While the user is working it is renewed at most this often; an idle screen is
+// not renewed and still expires.
+export const SESSION_RENEW_AFTER_MS = 60_000
+const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel']
+
 export function AuthProvider({ children }) {
   const [status, setStatus] = useState('loading') // 'loading' | 'authenticated' | 'unauthenticated'
   const [user, setUser] = useState(null)
@@ -48,6 +53,32 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  useEffect(() => {
+    if (status !== 'authenticated') return undefined
+    let renewedAt = 0 // unknown age after a reload, so the first activity renews
+    const renew = async () => {
+      if (Date.now() - renewedAt < SESSION_RENEW_AFTER_MS) return
+      renewedAt = Date.now()
+      try {
+        const res = await fetch('/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-CSRF-Token': sessionStorage.getItem('astra-csrf') || '' },
+        })
+        if (res.ok) {
+          const body = await res.json()
+          if (body.csrf_token) sessionStorage.setItem('astra-csrf', body.csrf_token)
+        } else if (res.status === 401) {
+          await refresh() // really signed out: let the route guard show the sign-in page
+        }
+      } catch {
+        /* backend unreachable — try again on later activity */
+      }
+    }
+    ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, renew, { passive: true }))
+    return () => ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, renew))
+  }, [status, refresh])
 
   return (
     <AuthContext.Provider value={{ status, user, refresh, logout }}>
