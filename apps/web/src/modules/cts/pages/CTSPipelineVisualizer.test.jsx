@@ -342,3 +342,14 @@ describe('mock queue data shape', () => {
     expect(mockItem.ocr_confidence).toBeLessThanOrEqual(1)
   })
 })
+
+describe('instrument panel', () => {
+  it('opens the cheque images tab without crashing', async () => {
+    const { ChildPanel } = await import('./CTSPipelineVisualizer')
+    const { fireEvent } = await import('@testing-library/react')
+    const { msg } = await import('../../../shared/messages')
+    renderWithProviders(<ChildPanel item={{ id: 'CHQ-1', stageResults: {} }} onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: msg('UI_PIPELINEVISUALIZER_CHQ_IMAGES') }))
+    expect(screen.getByRole('button', { name: new RegExp(msg('UI_COMMON_FRONT_B_W')) })).toBeTruthy()
+  })
+})

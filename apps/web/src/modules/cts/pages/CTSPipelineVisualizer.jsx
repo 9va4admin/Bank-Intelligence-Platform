@@ -188,7 +188,8 @@ const initStats = () => STAGES.map(s => ({
 // ─── Child panel ──────────────────────────────────────────────────────────────
 // View-only: decision reasons (Proceed / Return) live in Inward Q, not here.
 
-function ChildPanel({ item, onClose, isException }) {
+export function ChildPanel({ item, onClose, isException }) {
+  const { isDark } = useTheme()
   const [panelTab, setPanelTab] = useState('pipeline')
 
   const stageCount = Object.keys(item.stageResults).length
