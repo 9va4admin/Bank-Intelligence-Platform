@@ -72,3 +72,21 @@ def test_defaults_exist_in_configuration():
     for key in VALUES:
         assert key in _LAYER3_DEFAULTS, key
     assert _LAYER3_DEFAULTS["security.encryption.key_provider"] == "astra_default"
+
+
+@pytest.mark.asyncio
+async def test_cipher_is_reused_until_the_chosen_key_changes():
+    from shared.crypto.factory import get_cipher
+    first = await get_cipher(_config(VALUES, SECRETS))
+    assert await get_cipher(_config(VALUES, SECRETS)) is first          # keeps its data key cache
+    changed = await get_cipher(_config({**VALUES, "security.encryption.key_ref": "bk2"}, SECRETS))
+    assert changed is not first and changed.active_key_id == "bank_vault/bk2"
+
+
+@pytest.mark.asyncio
+async def test_rotated_service_token_is_picked_up():
+    """Secrets rotate daily: a cipher built with the old token must not be kept."""
+    from shared.crypto.factory import get_cipher
+    first = await get_cipher(_config(VALUES, SECRETS))
+    rotated = {**SECRETS, "encryption.bank_vault.vault_token": "new"}
+    assert await get_cipher(_config(VALUES, rotated)) is not first

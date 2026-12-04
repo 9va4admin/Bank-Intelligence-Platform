@@ -212,11 +212,11 @@ class BoundCTSActivities:
         from modules.cts.workflows.activities.drawee_name import DraweeNameInput, record_drawee_name as _real
         if isinstance(inp, dict):
             inp = DraweeNameInput(**inp)
-        pii_key = await _get_pii_enc_key(self._config_service, inp.bank_id)
+        cipher = await _get_name_cipher(self._config_service)
         if self._db_pool is None:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, pii_key=pii_key)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, cipher=cipher)
         async with self._db_pool.acquire() as conn:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, pii_key=pii_key)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, cipher=cipher)
 
     @activity.defn(name="classify_bucket")
     async def classify_bucket(self, inp):
@@ -250,11 +250,11 @@ class BoundCTSActivities:
         from modules.cts.workflows.activities.drawee_name import PayeeNameInput, record_payee_name as _real
         if isinstance(inp, dict):
             inp = PayeeNameInput(**inp)
-        pii_key = await _get_pii_enc_key(self._config_service, inp.bank_id)
+        cipher = await _get_name_cipher(self._config_service)
         if self._db_pool is None:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, pii_key=pii_key)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, cipher=cipher)
         async with self._db_pool.acquire() as conn:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, pii_key=pii_key)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, cipher=cipher)
 
     @activity.defn(name="load_signatures_from_cbs")
     async def load_signatures_from_cbs(self, bank_id: str):
@@ -1199,12 +1199,13 @@ async def _build_vision_vllm_client(config_service: Any) -> Any:
         return None
 
 
-async def _get_pii_enc_key(config_service: Any, bank_id: str) -> str | None:
-    """Column encryption key for names. None when unavailable: the caller then stores nothing."""
+async def _get_name_cipher(config_service: Any) -> Any:
+    """Cipher for stored names. None when unavailable: the caller then stores nothing."""
     try:
-        return await config_service.get_secret(f"banks.{bank_id}.pii_enc_key")
+        from shared.crypto.factory import get_cipher
+        return await get_cipher(config_service)
     except Exception as exc:
-        log.warning("worker_activities.pii_enc_key_unavailable", error=str(exc))
+        log.warning("worker_activities.cipher_unavailable", error=str(exc))
         return None
 
 

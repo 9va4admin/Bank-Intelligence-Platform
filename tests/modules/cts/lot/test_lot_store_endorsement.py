@@ -30,6 +30,7 @@ class Minio:
             def close(s): pass
             def release_conn(s): pass
         return R()
+    def get_bucket_encryption(self, bucket): return object()   # an encrypted bucket
     def put_object(self, bucket, key, stream, length, content_type=None):
         self.puts[key] = stream.read()
 

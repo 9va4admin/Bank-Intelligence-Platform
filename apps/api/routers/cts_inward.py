@@ -36,6 +36,9 @@ from modules.cts.workflows.human_review_workflow import ReviewDecision
 from shared.messages import get_message
 from shared.auth.rbac import RBACPolicy, Role, UserContext
 from shared.config.config_service import config_service
+from shared.crypto.envelope import DecryptionError, FieldContext
+from shared.crypto.factory import get_cipher
+from shared.crypto.providers import KeyServiceUnavailable
 from shared.event_bus.producer import EventProducer as KafkaEventProducer
 
 from modules.cts.review_queue import decide_by_instrument  # noqa: E402
@@ -353,18 +356,27 @@ async def _fetch_drawee_names(db_pool, bank_id: str, instrument_ids: list[str]) 
 
     by_uuid = {_as_uuid(i): i for i in instrument_ids}
     try:
-        pii_key = await config_service.get_secret(f"banks.{bank_id}.pii_enc_key")
+        cipher = await get_cipher(config_service)
         async with db_pool.acquire() as conn:
             rows = await conn.fetch(
-                "SELECT instrument_id, COALESCE(pgp_sym_decrypt(drawee_name_enc, $3), drawee_name) AS drawee_name "
-                "FROM cts.inward_drawee_name "
+                "SELECT instrument_id, drawee_name_enc FROM cts.inward_drawee_name "
                 "WHERE bank_id = $1 AND instrument_id = ANY($2::uuid[]) LIMIT 500",
-                bank_id, list(by_uuid), pii_key,
+                bank_id, list(by_uuid),
             )
     except Exception as exc:
         log.warning("cts.drawee_names_fetch_error", bank_id=bank_id, error=str(exc))
         return {}
-    return {by_uuid[r["instrument_id"]]: r["drawee_name"] for r in rows if r["instrument_id"] in by_uuid}
+    names: dict[str, str] = {}
+    for row in rows:
+        key = row["instrument_id"]
+        if key not in by_uuid or not row["drawee_name_enc"]:
+            continue
+        context = FieldContext(bank_id=bank_id, table="cts.inward_drawee_name", column="drawee_name", record_id=str(key))
+        try:
+            names[by_uuid[key]] = (await cipher.decrypt(row["drawee_name_enc"], context)).decode()
+        except (DecryptionError, KeyServiceUnavailable) as exc:
+            log.warning("cts.drawee_name_unreadable", bank_id=bank_id, instrument_id=by_uuid[key], error=str(exc))
+    return names
 
 
 async def _instrument_search(bank_id: str, q: str, limit: int, db) -> ChequeSearchResponse:

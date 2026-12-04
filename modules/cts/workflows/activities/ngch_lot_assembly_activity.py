@@ -287,6 +287,8 @@ def _download(minio_client: Any, bucket: str, key: str) -> bytes:
 
 
 def _upload(minio_client: Any, bucket: str, key: str, data: bytes, content_type: str) -> None:
+    from shared.storage.encryption import require_encrypted_bucket
+    require_encrypted_bucket(minio_client, bucket)
     minio_client.put_object(
         bucket,
         key,

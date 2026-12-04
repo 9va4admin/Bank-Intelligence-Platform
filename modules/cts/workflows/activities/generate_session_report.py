@@ -270,6 +270,8 @@ async def _upload_minio(
     client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=False)
     if not client.bucket_exists(_REPORT_BUCKET):
         client.make_bucket(_REPORT_BUCKET)
+    from shared.storage.encryption import require_encrypted_bucket
+    require_encrypted_bucket(client, _REPORT_BUCKET)
     client.put_object(
         _REPORT_BUCKET,
         object_path,

@@ -92,7 +92,7 @@ domain_2_information_security:
         - EJ raw logs: AES-256-GCM encrypted at edge before leaving branch premises.
 
       NAMES — encrypted at rest (bank owner decision 2026-12-04):
-        - Drawee and payee account holder names: pgcrypto column encryption, key from Vault;
+        - Drawee and payee account holder names: envelope encryption, bank-chosen Vault key;
           decrypted for display to authorised users. Other places that may hold names
           (workflow history, caches, AI output records) NOT YET REVIEWED.
         - Non-PII operational data (workflow state, lot numbers, session IDs):

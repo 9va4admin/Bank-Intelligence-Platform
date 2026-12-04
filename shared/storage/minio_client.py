@@ -21,6 +21,8 @@ from typing import Any
 
 import structlog
 
+from shared.storage.encryption import require_encrypted_bucket
+
 log = structlog.get_logger()
 
 
@@ -64,6 +66,7 @@ class MinioObjectStore:
         whether to retry or quarantine (matching DropFolderWatcher's
         existing quarantine-on-failure pattern).
         """
+        await asyncio.to_thread(require_encrypted_bucket, self._client, bucket_name)
         await asyncio.to_thread(
             self._client.put_object,
             bucket_name, object_key, io.BytesIO(data), len(data), content_type,
@@ -86,6 +89,7 @@ class MinioObjectStore:
         )
 
     async def presigned_put_url(self, bucket_name: str, object_key: str, expiry_seconds: int = 300) -> str:
+        await asyncio.to_thread(require_encrypted_bucket, self._client, bucket_name)
         return await asyncio.to_thread(
             self._client.presigned_put_object,
             bucket_name, object_key, timedelta(seconds=expiry_seconds),

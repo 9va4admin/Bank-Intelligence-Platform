@@ -32,3 +32,22 @@ async def build_cipher(config_service: Any) -> EnvelopeCipher:
         cache_ttl_seconds=float(await config_service.get("security.encryption.data_key_cache_seconds")),
         max_uses=int(await config_service.get("security.encryption.data_key_max_uses")),
     )
+
+
+_cached: tuple[tuple, EnvelopeCipher] | None = None
+
+
+async def get_cipher(config_service: Any) -> EnvelopeCipher:
+    """The process's cipher, rebuilt only when the chosen keys or cache settings change (keeps its key cache)."""
+    global _cached
+    values = [str(await config_service.get(f"security.encryption.{name}")) for name in
+              ("key_provider", "key_ref", "previous_keys", "data_key_cache_seconds", "data_key_max_uses")]
+    previous = await config_service.get("security.encryption.previous_keys")
+    for provider in sorted({values[0], *(key_id.partition("/")[0] for key_id in previous)}):
+        if provider in _VAULT_PROVIDERS:      # an unsupported one is refused by build_cipher below
+            values.append(await config_service.get_secret(f"encryption.{provider}.vault_addr"))
+            values.append(await config_service.get_secret(f"encryption.{provider}.vault_token"))
+    signature = tuple(values)
+    if _cached is None or _cached[0] != signature:
+        _cached = (signature, await build_cipher(config_service))
+    return _cached[1]

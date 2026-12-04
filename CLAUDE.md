@@ -148,7 +148,8 @@ Name (front OCR + back endorsement + deposit-slip account → vault) is separate
 
 Cheque images and account holder names are encrypted at rest and decrypted only for display to authorised users. Images: `MinioObjectStore.ensure_bucket`
 sets default bucket encryption (SSE-KMS if platform `minio.kms_key_id`, else SSE-S3). Names: `cts.inward_drawee_name` / `cts.outward_payee_name` `*_enc`
-columns via `pgp_sym_encrypt`, key `banks.{bank_id}.pii_enc_key`; without a key nothing is stored. Data stored earlier: `scripts/encrypt_at_rest.py`.
+columns through `shared/crypto` (envelope, bank-chosen Vault key, `security.encryption.*`; design `docs/design/encryption-blueprint.md`); without the key service nothing is stored.
+Uploads to a bucket not confirmed as encrypted are refused. Local dev Vault forgets keys on restart: `scripts/dev_vault_key.py` restores it. Data stored earlier: `scripts/encrypt_at_rest.py`.
 Open: production MinIO KMS wiring, uploads are not refused if a bucket could not be encrypted, account numbers/names in Temporal history, Kafka and Redis,
 disk encryption, dropping the old plain-text columns.
 

@@ -1,10 +1,22 @@
-"""Inward API: drawee name (from CBS, encrypted at rest, decrypted for the reviewer) attached to queue / decision rows."""
+"""Inward API: drawee name (from CBS, encrypted at rest) decrypted and attached to queue / decision rows."""
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from apps.api.routers.cts_inward import QueueItem, DecisionLogItem, _fetch_drawee_names
+from apps.api.routers import cts_inward
+from apps.api.routers.cts_inward import DecisionLogItem, QueueItem, _fetch_drawee_names
+from shared.crypto.envelope import EnvelopeCipher, FieldContext
 from shared.utils.instrument_uuid import to_instrument_uuid
+from tests.shared.crypto.test_envelope import FakeProvider
+
+PROVIDER = FakeProvider()
+CIPHER = EnvelopeCipher({"a/k": PROVIDER}, "a/k")
+
+
+async def _row(instrument_id, name):
+    key = to_instrument_uuid("kbl", instrument_id)
+    ctx = FieldContext(bank_id="kbl", table="cts.inward_drawee_name", column="drawee_name", record_id=str(key))
+    return {"instrument_id": key, "drawee_name_enc": await CIPHER.encrypt(name.encode(), ctx)}
 
 
 def _pool(rows):
@@ -19,37 +31,33 @@ def _pool(rows):
 
 
 @pytest.fixture(autouse=True)
-def _key(monkeypatch):
-    from apps.api.routers import cts_inward
-    secret = AsyncMock(return_value="k1")
-    monkeypatch.setattr(cts_inward.config_service, "get_secret", secret)
-    return secret
+def _cipher(monkeypatch):
+    PROVIDER.down = False
+    get = AsyncMock(return_value=CIPHER)
+    monkeypatch.setattr(cts_inward, "get_cipher", get)
+    return get
 
 
 @pytest.mark.asyncio
-async def test_names_are_decrypted_for_the_screen(_key):
-    pool, conn = _pool([])
-    await _fetch_drawee_names(pool, "kbl", ["IW-1"])
-    sql, *args = conn.fetch.await_args.args
-    assert "pgp_sym_decrypt(drawee_name_enc, $3)" in sql and args[2] == "k1"
-    _key.assert_awaited_with("banks.kbl.pii_enc_key")
+async def test_names_are_decrypted_for_the_screen_and_always_bank_scoped():
+    pool, conn = _pool([await _row("IW-1", "JAGADISH.V")])
+    assert await _fetch_drawee_names(pool, "kbl", ["IW-1", "IW-2"]) == {"IW-1": "JAGADISH.V"}
+    assert conn.fetch.await_args.args[1] == "kbl"
 
 
 @pytest.mark.asyncio
-async def test_no_key_shows_no_names_and_does_not_query(_key):
-    _key.side_effect = RuntimeError("vault down")
+async def test_one_unreadable_row_does_not_hide_the_others():
+    bad = {**await _row("IW-2", "X"), "drawee_name_enc": b"not encrypted"}
+    pool, _ = _pool([bad, await _row("IW-1", "JAGADISH.V")])
+    assert await _fetch_drawee_names(pool, "kbl", ["IW-1", "IW-2"]) == {"IW-1": "JAGADISH.V"}
+
+
+@pytest.mark.asyncio
+async def test_no_cipher_shows_no_names_and_does_not_query(_cipher):
+    _cipher.side_effect = RuntimeError("vault down")
     pool, conn = _pool([])
     assert await _fetch_drawee_names(pool, "kbl", ["IW-1"]) == {}
     conn.fetch.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_maps_names_back_to_instrument_ids():
-    u1 = to_instrument_uuid("kbl", "IW-1")
-    pool, conn = _pool([{"instrument_id": u1, "drawee_name": "JAGADISH.V"}])
-    out = await _fetch_drawee_names(pool, "kbl", ["IW-1", "IW-2"])
-    assert out == {"IW-1": "JAGADISH.V"}
-    assert conn.fetch.await_args.args[1] == "kbl"          # always bank-scoped
 
 
 @pytest.mark.asyncio

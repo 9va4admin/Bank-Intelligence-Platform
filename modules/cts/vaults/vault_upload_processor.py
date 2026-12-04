@@ -37,6 +37,7 @@ import structlog
 
 from shared.utils.pii_crypto import encrypt_pii, hash_account_number
 from shared.messages import get_message
+from shared.storage.encryption import require_encrypted_bucket
 
 log = structlog.get_logger()
 
@@ -607,6 +608,7 @@ class VaultUploadProcessor:
                 })
             raw = buf.getvalue().encode("utf-8")
             data = io.BytesIO(raw)
+            require_encrypted_bucket(self._minio_client, self._error_file_bucket)
             self._minio_client.put_object(
                 bucket_name=self._error_file_bucket,
                 object_name=object_key,

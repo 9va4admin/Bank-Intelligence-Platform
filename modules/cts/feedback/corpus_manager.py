@@ -20,6 +20,7 @@ import json
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from typing import Any
+from shared.storage.encryption import require_encrypted_bucket
 
 
 _CORPUS_BUCKET = "cts-ocr-corpus"
@@ -72,6 +73,7 @@ class CorpusManager:
         )
         payload = json.dumps(asdict(entry), ensure_ascii=False).encode("utf-8")
 
+        require_encrypted_bucket(self._minio, _CORPUS_BUCKET)
         await self._minio.put_object(
             bucket_name=_CORPUS_BUCKET,
             object_name=object_path,

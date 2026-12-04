@@ -128,6 +128,8 @@ $env:ASTRA_SECRET_IMMUDB_PASSWORD = "immudb"
 # on every real run using this script.
 $env:ASTRA_SECRET_PII_HASH_PEPPER = "{pepper}"
 $env:ASTRA_SECRET_BANKS_{bank_id.upper()}_PII_ENC_KEY = "{pii_enc_key()}"
+$env:ASTRA_SECRET_ENCRYPTION_ASTRA_DEFAULT_VAULT_ADDR = "http://localhost:18200"
+$env:ASTRA_SECRET_ENCRYPTION_ASTRA_DEFAULT_VAULT_TOKEN = "astra-dev-root-token"
 
 # NGCH — pilot placeholder (no live NGCH filing in POC)
 $env:ASTRA_SECRET_NGCH_API_KEY         = "pilot-placeholder"
@@ -188,6 +190,8 @@ export ASTRA_SECRET_IMMUDB_USERNAME="immudb"
 export ASTRA_SECRET_IMMUDB_PASSWORD="immudb"
 export ASTRA_SECRET_PII_HASH_PEPPER="{pepper}"
 export ASTRA_SECRET_BANKS_{bank_id.upper()}_PII_ENC_KEY="{pii_enc_key()}"
+export ASTRA_SECRET_ENCRYPTION_ASTRA_DEFAULT_VAULT_ADDR="http://localhost:18200"
+export ASTRA_SECRET_ENCRYPTION_ASTRA_DEFAULT_VAULT_TOKEN="astra-dev-root-token"
 export ASTRA_SECRET_NGCH_API_KEY="pilot-placeholder"
 export ASTRA_SECRET_NGCH_SFTP_PRIVATE_KEY=""
 export ASTRA_SECRET_CBS_FINACLE_PASSWORD=""

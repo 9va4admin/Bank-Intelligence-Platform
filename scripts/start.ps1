@@ -174,6 +174,10 @@ if (Test-Path $envPs1) {
 
 . $envPs1
 
+# Dev Vault forgets keys on restart: restore (or first create and back up) the local data key.
+python scripts/dev_vault_key.py
+if ($LASTEXITCODE -ne 0) { Write-Fail "Local encryption key not available."; exit 1 }
+
 # ---------------------------------------------------------------------------
 # STEP 5 - Frontend deps
 # ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ from typing import Any, List, Optional
 
 import structlog
 from shared.messages import get_message
+from shared.storage.encryption import require_encrypted_bucket
 
 log = structlog.get_logger()
 
@@ -298,6 +299,7 @@ class LotStore:
         return response.read()
 
     def _upload(self, object_key: str, data: bytes, content_type: str = "application/xml") -> None:
+        require_encrypted_bucket(self._minio, self._bucket)
         self._minio.put_object(
             self._bucket,
             object_key,

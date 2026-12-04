@@ -138,6 +138,17 @@ transit engine (outage simulated by pointing at a closed port). Still open: clie
 connection to the key service; production Vault policies and token renewal; the cipher is not yet wired
 into any service.
 
+**Phase 2 notes (4 Dec 2026).** Drawee and payee names now use the envelope cipher (58 local rows moved and
+verified one by one). Uploads to a bucket that is not confirmed as encrypted are refused. Existing banks run
+`scripts/move_names_to_envelope.py` once, then drop the `*_pre_envelope` copies after checking screens.
+
+Still open from phase 2:
+- **Production MinIO KMS is not configured.** The bank's MinIO needs its KMS connected to its Vault and platform
+  `minio.kms_key_id` set; this needs the bank's cluster and has not been tried.
+- A refused upload is logged but raises no alert yet.
+- PPS payee names, account-vault holder names and alert contact details still use the older column encryption
+  (encrypted, but not with a bank-chosen key).
+
 ## 9. Outside the application
 
 Disk encryption for database, event bus, cache and server volumes is a deployment requirement. The
