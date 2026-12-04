@@ -44,7 +44,10 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from PIL import Image
 from pydantic import BaseModel, ConfigDict
-from service_messages import get_message
+if __package__:   # mounted inside the API
+    from .service_messages import get_message
+else:             # built and run on its own
+    from service_messages import get_message
 
 log = structlog.get_logger()
 

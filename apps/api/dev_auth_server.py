@@ -345,7 +345,6 @@ CREATE TABLE IF NOT EXISTS cts.processing_units (
     pu_id                 TEXT NOT NULL,
     bank_id               TEXT NOT NULL,
     pu_name               TEXT NOT NULL,
-    pu_id         TEXT NOT NULL,
     ngch_participant_code TEXT NOT NULL DEFAULT '',
     temporal_task_queue   TEXT NOT NULL DEFAULT '',
     kafka_inward_topic    TEXT NOT NULL DEFAULT '',
@@ -392,14 +391,14 @@ ALTER TABLE cts.branches DROP COLUMN IF EXISTS drop_folder_base_path;
 
 -- ── Union Bank of India demo seed — 2 PUs, 10 branches ───────────────────────
 INSERT INTO cts.processing_units
-  (pu_id, bank_id, pu_name, pu_id, ngch_participant_code,
+  (pu_id, bank_id, pu_name, ngch_participant_code,
    temporal_task_queue, kafka_inward_topic, max_agent_swarm_size)
 VALUES
   ('UBIN-PU-WEST',  'union-bank', 'Union Bank Western PU',
-   'WEST', 'UBIN-WEST',
+   'UBIN-WEST',
    'cts-processing-union-bank-west', 'cts.inward.union-bank.west', 300),
   ('UBIN-PU-SOUTH', 'union-bank', 'Union Bank Southern PU',
-   'SOUTH', 'UBIN-SOUTH',
+   'UBIN-SOUTH',
    'cts-processing-union-bank-south', 'cts.inward.union-bank.south', 300)
 ON CONFLICT (pu_id) DO NOTHING;
 
