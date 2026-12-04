@@ -5,6 +5,7 @@ import { useTheme } from '../../../shared/theme/ThemeContext'
 import { useBankContext } from '../../../shared/context/BankContext'
 import { msg } from '../../../shared/messages'
 import { REPORTS } from './reportData'
+import useBranchRows from './useBranchRows'
 
 // A leading = + - @ would be run as a formula by a spreadsheet.
 const cell = (v) => {
@@ -25,7 +26,8 @@ function download(name, text) {
 }
 
 function Report({ report, isDark }) {
-  const { isSMB } = useBankContext()
+  const { isSMB, bankId } = useBankContext()
+  const named = useBranchRows(report.rows, bankId)
   const [pu, setPu] = useState('')
   const [branch, setBranch] = useState('')
   const th = {
@@ -37,7 +39,7 @@ function Report({ report, isDark }) {
     input: isDark ? 'bg-navy-900 border-white/10 text-slate-200' : 'bg-white border-slate-200 text-slate-700',
   }
   // These sample rows are the sponsor bank's own branches, so a sub-member sees none of them.
-  const all = isSMB ? [] : report.rows
+  const all = isSMB ? [] : named
   const rows = all.filter(r => (!pu || r[0] === pu) && (!branch || r[1] === branch))
   const headers = report.columns.map(k => msg(k))
   const select = (label, value, set, options) => (
