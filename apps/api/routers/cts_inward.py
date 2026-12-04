@@ -1244,15 +1244,16 @@ async def get_inward_analytics(
             bank_id, days, instrument_category,
         )
 
+    # SUM over no rows is NULL, so an empty period must still count as zero
     flag_map = {
-        "HIGH_VALUE":      flags_row["high_value"]      if flags_row else 0,
-        "VERY_HIGH_VALUE": flags_row["very_high_value"] if flags_row else 0,
-        "VAULT_MISS":      flags_row["vault_miss"]       if flags_row else 0,
-        "ALTERATION":      flags_row["alteration"]       if flags_row else 0,
-        "STOP_PAYMENT":    flags_row["stop_payment"]     if flags_row else 0,
-        "OCR_LOW_CONF":    flags_row["ocr_low_conf"]     if flags_row else 0,
-        "SIG_LOW_CONF":    flags_row["sig_low_conf"]     if flags_row else 0,
-        "DORMANT_ACCOUNT": flags_row["dormant"]          if flags_row else 0,
+        "HIGH_VALUE":      (flags_row["high_value"] if flags_row else 0) or 0,
+        "VERY_HIGH_VALUE": (flags_row["very_high_value"] if flags_row else 0) or 0,
+        "VAULT_MISS":      (flags_row["vault_miss"] if flags_row else 0) or 0,
+        "ALTERATION":      (flags_row["alteration"] if flags_row else 0) or 0,
+        "STOP_PAYMENT":    (flags_row["stop_payment"] if flags_row else 0) or 0,
+        "OCR_LOW_CONF":    (flags_row["ocr_low_conf"] if flags_row else 0) or 0,
+        "SIG_LOW_CONF":    (flags_row["sig_low_conf"] if flags_row else 0) or 0,
+        "DORMANT_ACCOUNT": (flags_row["dormant"] if flags_row else 0) or 0,
     }
     risk_flags_list = [
         RiskFlagRow(flag=k, count=v)

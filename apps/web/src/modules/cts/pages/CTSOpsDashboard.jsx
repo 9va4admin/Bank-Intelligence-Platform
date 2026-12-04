@@ -30,12 +30,29 @@ const PU_STATUS = [
   { pu: 'PU-4', status: 'DEGRADED', pending: 21, iet_risk: 5 },
 ]
 
+// VITE_BRANCH_MASTER_LIVE=true (the same switch as Branch Master and PU Master): show the bank's real units. Queue depth and
+// IET risk per unit are not served, so a live unit shows only whether it is active.
+function useGatewayUnits() {
+  const { bankId } = useBankContext()
+  const live = import.meta.env.VITE_BRANCH_MASTER_LIVE === 'true'
+  const [units, setUnits] = useState([])
+  useEffect(() => {
+    if (!live) return
+    fetch(`${import.meta.env.VITE_API_BASE || ''}/v1/processing-units?bank_id=${bankId}`, { credentials: 'include' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(body => setUnits((body?.processing_units ?? []).map(u => ({ pu: u.pu_id, status: u.is_active ? 'ACTIVE' : 'INACTIVE', iet_risk: null }))))
+      .catch(() => {})
+  }, [live, bankId])
+  return live ? units : PU_STATUS
+}
+
 function GatewayStrip({ isDark }) {
+  const units = useGatewayUnits()
   const th = {
     card: isDark ? 'bg-navy-900 border-white/8' : 'bg-white border-slate-200',
     label: isDark ? 'text-slate-400' : 'text-slate-500',
   }
-  const degraded = PU_STATUS.filter(z => z.status !== 'ACTIVE')
+  const degraded = units.filter(z => z.status !== 'ACTIVE')
   return (
     <Link to="/cts/admin/processing-units" className={`block border rounded-xl px-4 py-3 mb-4 transition-colors hover:border-white/25 ${th.card}`}>
       <div className="flex items-center justify-between mb-2">
@@ -47,7 +64,7 @@ function GatewayStrip({ isDark }) {
         )}
       </div>
       <div className="flex items-center gap-3 flex-wrap">
-        {PU_STATUS.map(z => {
+        {units.map(z => {
           const ok = z.status === 'ACTIVE'
           return (
             <div key={z.pu} className={`flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg border ${
@@ -57,7 +74,7 @@ function GatewayStrip({ isDark }) {
             }`}>
               <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-red-400 animate-pulse'}`} />
               <span className="font-medium">{z.pu}</span>
-              {!ok && <span className="font-mono opacity-80">{msg('CTS_OUT_GATEWAY_IET_RISK', { count: z.iet_risk })}</span>}
+              {!ok && z.iet_risk != null && <span className="font-mono opacity-80">{msg('CTS_OUT_GATEWAY_IET_RISK', { count: z.iet_risk })}</span>}
             </div>
           )
         })}
