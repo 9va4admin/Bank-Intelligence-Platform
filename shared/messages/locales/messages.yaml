@@ -58901,3 +58901,52 @@ UI_RPT_D_SUB_MEMBER_ACTIVITY:
   variables: []
   en: "Volumes by sub-member for the sponsor bank."
   hi: ""
+
+PLATFORM_KEY_SERVICE_NEEDS_TLS:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The key service must be reached over verified HTTPS."
+  hi: ""
+
+PLATFORM_KEY_NAME_INVALID:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The encryption key name or mount contains characters that are not allowed."
+  hi: ""
+
+PLATFORM_KEY_SERVICE_UNAVAILABLE:
+  severity: ERROR
+  surface: [UI, AUDIT]
+  variables: [error]
+  en: "The encryption key service is not available ({error}). Nothing was stored in clear text."
+  hi: ""
+
+PLATFORM_VALUE_NOT_ENCRYPTED_FORMAT:
+  severity: ERROR
+  surface: [UI, AUDIT]
+  variables: []
+  en: "The protected value is not in a recognised encrypted format."
+  hi: ""
+
+PLATFORM_VALUE_FAILED_VERIFICATION:
+  severity: ERROR
+  surface: [UI, AUDIT]
+  variables: []
+  en: "A protected value or key failed verification. It may have been altered or moved."
+  hi: ""
+
+PLATFORM_ACTIVE_KEY_NOT_CONFIGURED:
+  severity: ERROR
+  surface: [UI, AUDIT]
+  variables: [key_id]
+  en: "Encryption key {key_id} is not configured."
+  hi: ""
+
+PLATFORM_KEY_PROVIDER_UNSUPPORTED:
+  severity: ERROR
+  surface: [UI]
+  variables: [provider]
+  en: "Key provider {provider} is not supported."
+  hi: ""

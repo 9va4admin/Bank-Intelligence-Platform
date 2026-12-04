@@ -61,6 +61,12 @@ _ALLOCATION_PREFIXES = ("cts.allocation_", "cts.hybrid_auto_assign", "cts.bucket
                         "cts.outward_checker", "cts.outward_high_value", "cts.outward_bucket", "cts.custody_")
 
 _LAYER3_DEFAULTS: dict[str, Any] = {
+    # Encryption at rest (docs/design/encryption-blueprint.md). References only - never a key.
+    "security.encryption.key_provider": "astra_default",   # astra_default | bank_vault
+    "security.encryption.key_ref": "astra-data",
+    "security.encryption.previous_keys": [],               # "provider/key" still needed to read old values
+    "security.encryption.data_key_cache_seconds": 300,
+    "security.encryption.data_key_max_uses": 1000,
     # ── CTS thresholds ──────────────────────────────────────────────────────────
     "cts.iet_minutes": 180,
     "cts.stp_auto_confirm_threshold": 0.92,
@@ -218,7 +224,8 @@ _LAYER3_DEFAULTS: dict[str, Any] = {
     "alerting.retention_days": 730,                         # resolved incidents and finished deliveries are kept this long in the database (0 = keep)
     "alerting.history_retention_days": 730,                 # component state history is kept this long (0 = keep)
     "alerting.inbox_retention_days": 90,                    # bell notifications are kept this long, except unacknowledged critical ones (0 = keep)
-    "alerting.prune_batch_size": 5000,                      # most rows of each kind removed in one pruning run
+    "alerting.prune_batch_size": 5000,                      # most rows of each kind removed in one pruning run
+
     "alerting.readiness_test_send_days": 7,                 # a delivery must have succeeded on each channel within this many days for the Go-Live check to pass
     "alerting.readiness_open_incident_hours": 24,           # an incident open longer than this raises a Go-Live warning
     "alerting.readiness_audit_proof_days": 30,              # the audit-path proof must have succeeded within this many days

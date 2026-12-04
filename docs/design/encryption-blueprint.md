@@ -1,6 +1,7 @@
 # Encryption at Rest — Configurable, Bring-Your-Own-Key
 
-**Status:** Approved by the bank owner (4 Dec 2026), decisions in section 10. Nothing in sections 3 to 8 is built.
+**Status:** Approved by the bank owner (4 Dec 2026), decisions in section 10. Phase 1 (the `shared/crypto` module) is built and tested but not yet used by any data; later
+phases are not built.
 
 ## 1. Goal
 
@@ -131,6 +132,11 @@ decision target and the 5 ms vault lookup must be re-measured with encryption on
 | 5 | Admin screen with maker and checker | Tested with two users |
 | 6 | `bank_hsm` | Tested against the bank's actual HSM model |
 | 7 | Drop old plain-text columns; update compliance mapping from evidence | Mapping cites test evidence |
+
+**Phase 1 notes (4 Dec 2026).** Round trip, rotation, takeover and outage tests pass against a real Vault
+transit engine (outage simulated by pointing at a closed port). Still open: client-certificate (mTLS)
+connection to the key service; production Vault policies and token renewal; the cipher is not yet wired
+into any service.
 
 ## 9. Outside the application
 
