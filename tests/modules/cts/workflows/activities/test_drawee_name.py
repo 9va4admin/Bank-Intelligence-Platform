@@ -77,7 +77,7 @@ class TestRecordDraweeName:
         conn = _conn()
         res = await record_drawee_name(_INP, cbs_connector=_cbs(None), db_conn=conn, cipher=_cipher())
         assert res.stored is False and res.reason == "NO_NAME"
-        conn.execute.assert_not_awaited()
+        assert not any("drawee_name_enc" in c.args[0] for c in conn.execute.await_args_list)
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("exc,reason", [
@@ -158,3 +158,27 @@ class TestNamesAreEncryptedAtRest:
                                        cipher=EnvelopeCipher({"a/k": provider}, "a/k"))
         assert res.stored is False and res.reason == "KEY_UNAVAILABLE"
         conn.execute.assert_not_awaited()
+
+
+class TestAccountNumberKeptForTheReviewer:
+    @pytest.mark.asyncio
+    async def test_stored_encrypted_even_when_cbs_is_down(self):
+        conn = _conn()
+        await record_drawee_name(_INP, cbs_connector=_cbs(exc=CBSUnavailableError("down")), db_conn=conn, cipher=_cipher())
+        sql, bank, instrument_id, blob = conn.execute.await_args.args
+        assert "cts.instrument_account" in sql and "ON CONFLICT" in sql
+        assert (bank, instrument_id) == ("kbl", _INP.instrument_id) and _INP.account_number.encode() not in blob
+        assert await _decrypt(blob, "cts.instrument_account", "account_number", instrument_id) == _INP.account_number
+
+    @pytest.mark.asyncio
+    async def test_no_cipher_stores_no_account_number(self):
+        conn = _conn()
+        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, cipher=None)
+        conn.execute.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_account_write_failure_does_not_stop_the_name_lookup(self):
+        conn = _conn()
+        conn.execute = AsyncMock(side_effect=[RuntimeError("no table"), None])
+        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, cipher=_cipher())
+        assert res.stored is True

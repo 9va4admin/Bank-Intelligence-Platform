@@ -87,7 +87,28 @@ async def _lookup_and_store(account_number, bank_id, instrument_id, cbs_connecto
         return DraweeNameResult(stored=True)
 
 
+_ACCOUNT_SQL = """
+INSERT INTO cts.instrument_account (bank_id, instrument_id, account_enc)
+VALUES ($1, $2, $3)
+ON CONFLICT (bank_id, instrument_id) DO UPDATE SET account_enc = EXCLUDED.account_enc
+""".strip()
+
+
+async def _keep_account_number(inp: DraweeNameInput, db_conn: Any, cipher: Any) -> None:
+    """Full account number, encrypted, for the reviewer to confirm. Best-effort and independent of CBS."""
+    if db_conn is None or cipher is None or not inp.account_number:
+        return
+    try:
+        blob = await cipher.encrypt(inp.account_number.encode(), FieldContext(
+            bank_id=inp.bank_id, table="cts.instrument_account", column="account_number", record_id=inp.instrument_id))
+        await db_conn.execute(_ACCOUNT_SQL, inp.bank_id, inp.instrument_id, blob)
+    except Exception as exc:   # type only: the message could carry values
+        log.warning("account_number.not_kept", bank_id=inp.bank_id, instrument_id=inp.instrument_id,
+                    error=type(exc).__name__)
+
+
 async def record_drawee_name(inp: DraweeNameInput, cbs_connector: Any, db_conn: Any = None, cipher: Any = None) -> DraweeNameResult:
+    await _keep_account_number(inp, db_conn, cipher)
     return await _lookup_and_store(inp.account_number, inp.bank_id, inp.instrument_id, cbs_connector, db_conn,
                                    _SQL, to_instrument_uuid(inp.bank_id, inp.instrument_id), "activity.record_drawee_name", cipher,
                                    "cts.inward_drawee_name", "drawee_name")

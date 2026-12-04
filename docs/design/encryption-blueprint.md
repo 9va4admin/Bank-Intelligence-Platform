@@ -149,6 +149,11 @@ Still open from phase 2:
 - PPS payee names, account-vault holder names and alert contact details still use the older column encryption
   (encrypted, but not with a bank-chosen key).
 
+**Phase 3a notes (4 Dec 2026).** Full account number for inward review: kept encrypted in `cts.instrument_account`
+by the existing drawee-name activity, shown by `GET /v1/cts/review/{instrument_id}/account` for one opened item to
+`ops_reviewer` and `ops_manager` within their bank, sub-member and processing unit, audited first, not cached.
+Open: outward screens; decision log and other lists stay masked; cheques processed before this hold no number.
+
 ## 9. Outside the application
 
 Disk encryption for database, event bus, cache and server volumes is a deployment requirement. The

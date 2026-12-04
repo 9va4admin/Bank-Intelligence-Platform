@@ -20,6 +20,7 @@ beforeEach(() => {
   globalThis.fetch = vi.fn(async (url, opts = {}) => {
     calls.push({ url: String(url), opts })
     if (String(url).startsWith('/v1/cts/queue')) return { ok: true, json: async () => ({ items: [MINE] }) }
+    if (String(url).endsWith('/I-1/account')) return { ok: true, json: async () => ({ account_number: '0531010123450101' }) }
     return { ok: true, json: async () => ({}) }
   })
 })
@@ -44,5 +45,15 @@ describe('CTSInwardReviewQueue (live)', () => {
     expect(post.url).toBe('/v1/cts/review/I-1/decide')
     expect(JSON.parse(post.opts.body).action).toBe('CONFIRM')
     expect(post.opts.headers['X-CSRF-Token']).toBe('tok-9')
+  })
+})
+
+describe('Full account number', () => {
+  it('is fetched and shown only once the reviewer opens the item', async () => {
+    renderPage()
+    expect((await screen.findAllByText('****0101')).length).toBeGreaterThan(0)
+    expect(calls.some(c => c.url.endsWith('/account'))).toBe(false)
+    fireEvent.click(screen.getByText('▼'))
+    expect(await screen.findByText('0531010123450101')).toBeTruthy()
   })
 })

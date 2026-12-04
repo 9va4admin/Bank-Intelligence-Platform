@@ -26,6 +26,7 @@ class AuditEventType(str, Enum):
     CTS_HUMAN_REVIEW_RESOLVED = "CTS_HUMAN_REVIEW_RESOLVED"
     CTS_IET_WATCHDOG_FIRED = "CTS_IET_WATCHDOG_FIRED"       # T-30s emergency path fired
     CTS_REVIEW_TIMEOUT = "CTS_REVIEW_TIMEOUT"               # 55-min human review auto-return
+    CTS_ACCOUNT_VIEWED = "CTS_ACCOUNT_VIEWED"               # a reviewer was shown a full account number
     CTS_REVIEW_ASSIGNED = "CTS_REVIEW_ASSIGNED"             # instrument pushed to human queue
 
     # ── CTS Outward ────────────────────────────────────────────────────────────

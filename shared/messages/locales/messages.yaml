@@ -58957,3 +58957,17 @@ PLATFORM_BUCKET_NOT_ENCRYPTED:
   variables: [bucket]
   en: "Upload refused: storage bucket {bucket} is not confirmed as encrypted."
   hi: ""
+
+API_ACCOUNT_NUMBER_NOT_AVAILABLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The full account number is not available for this item."
+  hi: ""
+
+API_ACCOUNT_NUMBER_UNREADABLE:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The account number could not be shown safely right now. Try again."
+  hi: ""

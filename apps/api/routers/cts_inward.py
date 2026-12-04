@@ -13,6 +13,7 @@ Routes:
   GET  /v1/cts/inward/live-flow
   GET  /v1/cts/inward/sessions
 """
+import asyncio
 import inspect
 import time
 from typing import List, Literal, Optional
@@ -35,6 +36,8 @@ from modules.cts.workflows.cheque_workflow import ChequeWorkflowInput
 from modules.cts.workflows.human_review_workflow import ReviewDecision
 from shared.messages import get_message
 from shared.auth.rbac import RBACPolicy, Role, UserContext
+from modules.cts.allocation.allocation_service import pu_allows
+from shared.audit.audit_event import AuditEvent, AuditEventType
 from shared.config.config_service import config_service
 from shared.crypto.envelope import DecryptionError, FieldContext
 from shared.crypto.factory import get_cipher
@@ -656,6 +659,78 @@ async def _finish_allocation(lock_svc, bank_id: str, instrument_id: str, reviewe
         await lock_svc.forget_item(bank_id, instrument_id)
     except Exception as exc:  # noqa: BLE001
         log.warning("cts.review.allocation_cleanup_failed", instrument_id=instrument_id, error=str(exc))
+
+
+class AccountNumberResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    instrument_id: str
+    account_number: str
+
+
+async def _pending_review_memo(request, bank_id: str, instrument_id: str) -> Optional[dict]:
+    """Memo of the still-waiting human review for this instrument, or None."""
+    temporal_client = getattr(request.app.state, "temporal_client", None)
+    if temporal_client is None:
+        return None
+    try:
+        handle = temporal_client.get_workflow_handle(f"cts-humanreview-{bank_id}-{instrument_id}")
+        description = await handle.describe()
+        if description.status.name != "RUNNING":
+            return None
+        return await _workflow_memo(description)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("cts.account_view.review_lookup_failed", instrument_id=instrument_id, error=type(exc).__name__)
+        return None
+
+
+@router_v1.get("/review/{instrument_id}/account", response_model=AccountNumberResponse)
+async def get_review_account_number(
+    instrument_id: str,
+    request: Request,
+    response: Response,
+    ctx: UserContext = Depends(get_current_user_context),
+) -> AccountNumberResponse:
+    """The full account number of one cheque waiting for review, for a person who may decide it. Every view is
+    audited; if it cannot be audited it is not shown."""
+    if ctx.role.value not in _REVIEW_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=get_message("AUTH_INSUFFICIENT_PERMISSIONS"))
+    bank_id, smb_filter = RBACPolicy().smb_instrument_filter(ctx)
+    missing = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=get_message("API_ACCOUNT_NUMBER_NOT_AVAILABLE"))
+    unsafe = HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("API_ACCOUNT_NUMBER_UNREADABLE"))
+
+    memo = await _pending_review_memo(request, bank_id, instrument_id)
+    if memo is None or memo.get("bank_id", bank_id) != bank_id or (smb_filter and memo.get("smb_id") != smb_filter):
+        raise missing
+    _lock, _cfg, meta = await _review_state(request, ctx, bank_id, instrument_id)
+    if not pu_allows(meta.get("pu_id") or memo.get("pu_id"), ctx.pu_ids):
+        raise missing
+
+    db_pool = getattr(request.app.state, "db_pool_cts", None)
+    if db_pool is None:
+        raise unsafe
+    try:
+        async with db_pool.acquire() as conn:
+            blob = await conn.fetchval(
+                "SELECT account_enc FROM cts.instrument_account WHERE bank_id = $1 AND instrument_id = $2",
+                bank_id, instrument_id)
+        if blob is None:
+            raise missing
+        cipher = await get_cipher(config_service)
+        number = (await cipher.decrypt(blob, FieldContext(
+            bank_id=bank_id, table="cts.instrument_account", column="account_number", record_id=instrument_id))).decode()
+        immudb = getattr(request.app.state, "immudb_client", None)
+        if immudb is None:
+            raise unsafe
+        event = AuditEvent(event_type=AuditEventType.CTS_ACCOUNT_VIEWED, bank_id=bank_id,
+                           payload={"instrument_id": instrument_id, "user_id": ctx.user_id, "role": ctx.role.value})
+        await asyncio.to_thread(immudb.write_event, event.to_record())
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - never show what could not be decrypted and audited
+        log.error("cts.account_view_failed", bank_id=bank_id, instrument_id=instrument_id, error=type(exc).__name__)
+        raise unsafe from None
+    response.headers["Cache-Control"] = "no-store"
+    return AccountNumberResponse(instrument_id=instrument_id, account_number=number)
 
 
 @router_v1.post(

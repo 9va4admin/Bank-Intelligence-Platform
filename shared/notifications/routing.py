@@ -118,6 +118,9 @@ def _build_routing_table() -> dict[AuditEventType, RoutingSpec]:
         ),
 
         # ── CTS Inward — Human review ─────────────────────────────────────────
+        E.CTS_ACCOUNT_VIEWED: _spec(              # routine reviewer action: audit trail only
+            E.CTS_ACCOUNT_VIEWED, P.P3, notify=False, create_incident=False,
+        ),
         E.CTS_REVIEW_ASSIGNED: _spec(
             E.CTS_REVIEW_ASSIGNED, P.P3, notify=True, create_incident=False,
             recipients=[

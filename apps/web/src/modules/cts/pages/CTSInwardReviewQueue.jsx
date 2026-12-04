@@ -542,6 +542,23 @@ function ReturnModal({ instrument, onConfirm, onCancel, isDark }) {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+// The full account number is asked for only for the item the reviewer has open (each view is audited).
+// Until it arrives, or if it is not available, the masked number stays.
+function AccountNumber({ item, live }) {
+  const { data } = useQuery({
+    queryKey: ['cts-review-account', item.instrument_id],
+    queryFn: async () => {
+      const res = await fetch(`/v1/cts/review/${item.instrument_id}/account`, { credentials: 'include' })
+      return res.ok ? res.json() : null
+    },
+    enabled: live,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  })
+  return <>{data?.account_number ?? item.account_display}</>
+}
+
 export default function CTSInwardReviewQueue() {
   const { isDark } = useTheme()
   const { bankId, isDemo: isDemoBuild } = useBankContext()
@@ -826,7 +843,7 @@ export default function CTSInwardReviewQueue() {
                   {/* Field grid */}
                   <div className={`mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-xs`}>
                     {[
-                      ['Account', item.account_display],
+                      ['Account', <AccountNumber key={item.instrument_id} item={item} live={!isDemo} />],
                       ['Drawee (per CBS)', item.drawee_name ?? '—'],
                       ['Payee', item.payee_display],
                       ['Amount', item.amount_display],
@@ -1062,7 +1079,9 @@ export default function CTSInwardReviewQueue() {
                     <div className={`mt-3 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-xs ${th.muted}`}>
                       <div>
                         <div className={`uppercase tracking-wide text-[10px] mb-0.5 ${th.faint}`}>{msg('UI_INWARDREVIEWQUEUE_ACCOUNT_NO')}</div>
-                        <div className={`font-mono ${th.body}`}>{item.account_display}</div>
+                        <div className={`font-mono ${th.body}`}>
+                          {isExpanded ? <AccountNumber item={item} live={!isDemo} /> : item.account_display}
+                        </div>
                       </div>
                       <div>
                         <div className={`uppercase tracking-wide text-[10px] mb-0.5 ${th.faint}`}>{msg('UI_INWARDREVIEWQUEUE_DRAWEE_PER_CBS')}</div>

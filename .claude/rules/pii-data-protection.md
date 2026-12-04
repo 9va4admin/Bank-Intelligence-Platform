@@ -46,7 +46,8 @@ vault_key = f"sig:{bank_id}:{account_number}"   # raw account number as key
 
 **Never store:**
 - Exact cheque amounts — store range bucket: `"STANDARD"` / `"HIGH_VALUE"` / `"VERY_HIGH_VALUE"`
-- Full account numbers — store only account hash + last 4 digits for display
+- Full account numbers — store only account hash + last 4 digits for display. One exception (bank owner, 2026-12-04):
+  `cts.instrument_account` keeps it envelope-encrypted so a reviewer can confirm it; shown per opened item, audited
 - Full customer names in plaintext — always encrypted column or masked display
 
 ---
@@ -70,7 +71,8 @@ def mask_amount(amount: float) -> str:
     else:                      return "₹[>1Cr]"
 ```
 
-API responses always return masked/bucketed values — never raw PII even for ops_manager.
+API responses return masked/bucketed values. Exceptions: names to authorised reviewers, and the full account number
+from `GET /v1/cts/review/{instrument_id}/account` (deciding roles only, audited, no-store).
 
 ---
 
