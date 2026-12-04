@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
+from modules.cts.compliance.models import ReturnReasonCode, is_customer_fault
+from modules.cts.outward_sessions import parse_cutoffs
 from shared.auth.rbac import BankType, Role, UserContext
 
 _ANY_PU = "ALL"
@@ -30,6 +32,8 @@ class Settings:
     near_miss_minutes: int = 15
     fraud_threshold: float = 0.72
     custody_hold_days: int = 7
+    pps_min_amount: float = 500000.0      # rupees: positive pay is required from this amount
+    cutoffs: tuple = ("14:30",)           # outward session cut-offs, local time
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,20 @@ _OUTCOME = ("COALESCE(ci.decision_outcome, (SELECT d.decision FROM cts.agent_dec
             "AND d.instrument_id = ci.instrument_id ORDER BY d.created_at DESC LIMIT 1))")
 _UNFILED_PAST = "(ci.filed_at IS NULL AND extract(epoch FROM now()) > ci.iet_deadline)"
 _ITEM = "COALESCE(ci.ngch_instrument_ref, ci.instrument_id::text)"
+
+# The reason codes the review screen sends, mapped to the NPCI return code that decides who is at fault.
+_REVIEW_REASON_CODES = {
+    "FUNDS_INSUFFICIENT": ReturnReasonCode.INSUFFICIENT_FUNDS, "ACCOUNT_CLOSED": ReturnReasonCode.ACCOUNT_CLOSED,
+    "STOP_PAYMENT": ReturnReasonCode.STOP_PAYMENT, "SIGNATURE_DIFFER": ReturnReasonCode.SIGNATURE_MISMATCH,
+    "ALTERATION": ReturnReasonCode.ALTERATION_CTS, "AMOUNT_MISMATCH": ReturnReasonCode.AMOUNT_WORDS_FIGURES_DIFFER,
+    "ACCOUNT_FROZEN": ReturnReasonCode.ACCOUNT_FROZEN, "STALE_CHEQUE": ReturnReasonCode.STALE_CHEQUE}
+REVIEW_REASON_FAULT = {code: "YES" if is_customer_fault(npci.value) else "NO" for code, npci in _REVIEW_REASON_CODES.items()}
+_FAULT = ("CASE " + " ".join(f"WHEN h.reviewer_decision = 'RETURN' AND h.reviewer_notes = '{c}' THEN '{v}'"
+                             for c, v in REVIEW_REASON_FAULT.items()) + " END")
+# an accepted outward scan made after the day's last cut-off missed that day's clearing
+_LATE = ("(e.outcome = 'ACCEPTED' AND ((e.scanned_at AT TIME ZONE 'UTC') + make_interval(mins => :tz_minutes))::time "
+         "> (time '00:00' + make_interval(mins => :cutoff_minutes)))")
+_SCAN_PROBLEM = f"(e.outcome LIKE '%REJECT%' OR e.mismatch_id IS NOT NULL OR {_LATE})"
 
 MANAGER, COMPLIANCE, REVIEWER = Role.OPS_MANAGER, Role.COMPLIANCE_OFFICER, Role.OPS_REVIEWER
 FRAUD, IT_ADMIN, BRANCH, EXAMINER = Role.FRAUD_ANALYST, Role.BANK_IT_ADMIN, Role.BRANCH_MANAGER, Role.RBI_EXAMINER
@@ -100,7 +118,7 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                     THEN substring(h.reviewer_notes FROM '^[A-Z0-9_]+$')
                     WHEN h.status = 'TIMED_OUT' AND h.reviewer_decision IS NULL THEN 'REVIEW_TIMED_OUT'
                     ELSE substring(split_part(d.decision_reason, ':', 1) FROM '^[A-Za-z0-9_]+$') END AS reason,
-               count(DISTINCT ci.instrument_id) AS items, ci.amount_range AS value_band, NULL::text AS customer_fault
+               count(DISTINCT ci.instrument_id) AS items, ci.amount_range AS value_band, {_FAULT} AS customer_fault
           FROM cts.cheque_instruments ci
           LEFT JOIN LATERAL (SELECT a.decision_reason FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
                               AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
@@ -109,21 +127,29 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                                 AND (r.reviewer_decision = 'RETURN' OR r.status = 'TIMED_OUT') LIMIT 1) h ON TRUE
          WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
            AND (ci.final_decision = 'RETURN' OR {_OUTCOME} = 'STP_RETURN')
-         GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id, 4, ci.amount_range"""),
+         GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id, 4, ci.amount_range, 7"""),
     _report("review-productivity", "HUMAN_REVIEW_PRODUCTIVITY", (MANAGER, REVIEWER),
             ("reviewer:REVIEWER", "items:ITEMS", "average_wait_min:AVERAGE_WAIT_MIN",
-             "average_handling_s:AVERAGE_HANDLING_S", "overrides:OVERRIDES"), f"""
+             "average_handling_s:AVERAGE_HANDLING_S", "overrode_maker:OVERRODE_MAKER",
+             "overrode_system:OVERRODE_SYSTEM"), f"""
         SELECT COALESCE(h.assigned_pu_id, ci.pu_id) AS pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
                e.actor AS reviewer, count(*) AS items,
                round(avg(extract(epoch FROM c.at - h.created_at) / 60.0)::numeric, 1) AS average_wait_min,
                round(avg(extract(epoch FROM e.at - c.at))::numeric, 0) AS average_handling_s,
-               NULL::bigint AS overrides
+               count(*) FILTER (WHERE e.event = 'DECIDED' AND m.said <> e.detail->>'decision') AS overrode_maker,
+               count(*) FILTER (WHERE (s.decision = 'STP_CONFIRM' AND e.detail->>'decision' = 'RETURN')
+                                   OR (s.decision = 'STP_RETURN' AND e.detail->>'decision' = 'CONFIRM')) AS overrode_system
           FROM cts.human_review_history e
           JOIN cts.human_review_items h ON h.review_id = e.review_id
           LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = h.bank_id AND ci.instrument_id = h.instrument_id
           LEFT JOIN LATERAL (SELECT a.at FROM cts.human_review_history a WHERE a.review_id = e.review_id
                               AND a.event = 'ASSIGNED' AND a.actor = e.actor AND a.at <= e.at
                               ORDER BY a.at DESC LIMIT 1) c ON TRUE
+          LEFT JOIN LATERAL (SELECT k.detail->>'decision' AS said FROM cts.human_review_history k
+                              WHERE k.review_id = e.review_id AND k.event = 'MAKER_DECIDED' AND k.at <= e.at
+                              ORDER BY k.at DESC LIMIT 1) m ON TRUE
+          LEFT JOIN LATERAL (SELECT a.decision FROM cts.agent_decisions a WHERE a.bank_id = h.bank_id
+                              AND a.instrument_id = h.instrument_id ORDER BY a.created_at DESC LIMIT 1) s ON TRUE
          WHERE e.bank_id = :bank AND e.event IN ('MAKER_DECIDED', 'DECIDED') AND {_day('e.at')}
          GROUP BY 1, 2, 3, 4"""),
     _report("maker-checker", "MAKER_CHECKER_REGISTER", (MANAGER, COMPLIANCE, EXAMINER),
@@ -163,36 +189,54 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
         SELECT NULL::text AS pu_id, e.branch_id, NULL::text AS smb_id, count(*) AS scanned,
                count(*) FILTER (WHERE e.outcome LIKE '%REJECT%') AS image_rejections,
                count(*) FILTER (WHERE e.mismatch_id IS NOT NULL) AS mismatches,
-               NULL::bigint AS cut_off_misses, NULL::bigint AS score
+               count(*) FILTER (WHERE {_LATE}) AS cut_off_misses,
+               round(100.0 * count(*) FILTER (WHERE NOT {_SCAN_PROBLEM}) / count(*))::bigint AS score
           FROM cts.outward_scan_events e
          WHERE e.bank_id = :bank AND {_day('e.scanned_at')}
          GROUP BY e.branch_id"""),
     _report("pps-stop", "POSITIVE_PAY_AND_STOP_PAYMENT", (MANAGER,),
             ("items_needing_pps:ITEMS_NEEDING_PPS", "registered:REGISTERED", "mismatches:MISMATCHES",
              "stop_instructions:STOP_INSTRUCTIONS", "stops_honoured:STOPS_HONOURED"), f"""
-        SELECT b.pu_id, b.branch_id, b.smb_id::text AS smb_id, NULL::bigint AS items_needing_pps,
+        SELECT b.pu_id, b.branch_id, b.smb_id::text AS smb_id, sum(x.needing)::bigint AS items_needing_pps,
                sum(x.registered)::bigint AS registered, sum(x.mismatches)::bigint AS mismatches,
-               sum(x.stops)::bigint AS stop_instructions, NULL::bigint AS stops_honoured
-          FROM (SELECT p.account_hash, 1 AS registered, 0 AS mismatches, 0 AS stops
+               sum(x.stops)::bigint AS stop_instructions, sum(x.honoured)::bigint AS stops_honoured
+          FROM (SELECT p.account_hash, 1 AS registered, 0 AS mismatches, 0 AS stops, 0 AS needing, 0 AS honoured
                   FROM cts.pps_vault_entries p WHERE p.bank_id = :bank AND {_day('p.registered_at')}
                 UNION ALL
-                SELECT s.account_hash, 0, 0, 1
+                SELECT s.account_hash, 0, 0, 1, 0, 0
                   FROM cts.stop_payment_instructions s WHERE s.bank_id = :bank AND {_day('s.created_at')}
                 UNION ALL
-                SELECT ci.account_hash, 0, 1, 0
+                SELECT ci.account_hash, 0, 1, 0, 0, 0
                   FROM cts.agent_decisions d
                   JOIN cts.cheque_instruments ci ON ci.bank_id = d.bank_id AND ci.instrument_id = d.instrument_id
-                 WHERE d.bank_id = :bank AND d.pps_verdict LIKE '%MISMATCH%' AND {_day('d.created_at')}) x
+                 WHERE d.bank_id = :bank AND d.pps_verdict LIKE '%MISMATCH%' AND {_day('d.created_at')}
+                UNION ALL
+                SELECT ci.account_hash, 0, 0, 0, 1, 0 FROM cts.cheque_instruments ci
+                 WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND ci.amount_paise >= :pps_min_paise
+                   AND {_day('ci.received_at')}
+                UNION ALL
+                SELECT ci.account_hash, 0, 0, 0, 0, 1 FROM cts.cheque_instruments ci
+                 WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND ci.final_decision = 'RETURN'
+                   AND {_day('ci.received_at')}
+                   AND EXISTS (SELECT 1 FROM cts.stop_payment_instructions s WHERE s.bank_id = ci.bank_id
+                                AND s.account_hash = ci.account_hash AND s.created_at <= ci.received_at
+                                AND (s.revoked_at IS NULL OR s.revoked_at > ci.received_at)
+                                AND (s.cheque_number = ci.cheque_number
+                                     OR ci.cheque_number BETWEEN s.cheque_from AND s.cheque_to))) x
           LEFT JOIN cts.account_vault v ON v.bank_id = :bank AND v.account_hash = x.account_hash
           LEFT JOIN cts.branches b ON b.bank_id = v.bank_id AND b.branch_ifsc = v.branch_ifsc AND v.branch_ifsc <> ''
          GROUP BY b.pu_id, b.branch_id, b.smb_id"""),
     _report("fraud-alteration", "FRAUD_AND_ALTERATION_REVIEW", (MANAGER, FRAUD),
             ("flagged:FLAGGED", "confirmed_concern:CONFIRMED_CONCERN", "false_alarm:FALSE_ALARM", "open:OPEN"), f"""
         SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, count(DISTINCT ci.instrument_id) AS flagged,
-               NULL::bigint AS confirmed_concern, NULL::bigint AS false_alarm,
+               count(DISTINCT ci.instrument_id) FILTER (WHERE ci.final_decision = 'RETURN'
+                     AND h.reviewer_notes IN ('ALTERATION', 'SIGNATURE_DIFFER')) AS confirmed_concern,
+               count(DISTINCT ci.instrument_id) FILTER (WHERE ci.final_decision = 'CONFIRM') AS false_alarm,
                count(DISTINCT ci.instrument_id) FILTER (WHERE ci.filed_at IS NULL) AS open
           FROM cts.cheque_instruments ci
           JOIN cts.agent_decisions d ON d.bank_id = ci.bank_id AND d.instrument_id = ci.instrument_id
+          LEFT JOIN LATERAL (SELECT r.reviewer_notes FROM cts.human_review_items r WHERE r.bank_id = ci.bank_id
+                              AND r.instrument_id = ci.instrument_id AND r.reviewer_decision = 'RETURN' LIMIT 1) h ON TRUE
          WHERE ci.bank_id = :bank AND {_day('ci.received_at')}
            AND (d.alteration_detected OR d.fraud_score >= :fraud_threshold)
          GROUP BY 1, 2, 3"""),
@@ -273,6 +317,9 @@ def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_t
         "ends": dt.datetime.combine(date_to + dt.timedelta(days=1), midnight),
         "near_miss_seconds": settings.near_miss_minutes * 60, "fraud_threshold": settings.fraud_threshold,
         "hold_days": settings.custody_hold_days, "limit": limit, "offset": offset,
+        "pps_min_paise": int(round(settings.pps_min_amount * 100)),
+        "tz_minutes": int(dt.datetime.combine(date_to, dt.time(12), tzinfo=zone).utcoffset().total_seconds() // 60),
+        "cutoff_minutes": max(h * 60 + m for h, m in parse_cutoffs(list(settings.cutoffs))),
     }
     where: list = []
 

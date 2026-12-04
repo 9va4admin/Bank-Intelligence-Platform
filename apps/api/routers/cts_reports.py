@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 
 from modules.cts import report_service as rs
 from shared.audit.audit_event import AuditEvent, AuditEventType
+from modules.cts.outward_sessions import parse_cutoffs
 from shared.auth.rbac import UserContext
 from shared.config.config_service import config_service
 from shared.messages import get_message
@@ -72,6 +73,8 @@ async def _settings(bank_id: str) -> rs.Settings:
             near_miss_minutes=int(cfg.get("report_near_miss_minutes", default.near_miss_minutes)),
             fraud_threshold=float(cfg.get("human_review_fraud_threshold", default.fraud_threshold)),
             custody_hold_days=int(cfg.get("custody_branch_hold_days", default.custody_hold_days)),
+            pps_min_amount=float(cfg.get("pps_mandatory_threshold", default.pps_min_amount)),
+            cutoffs=tuple(f"{h:02d}:{m:02d}" for h, m in parse_cutoffs(cfg.get("outward_session_cutoffs", default.cutoffs))),
         )
     except Exception as exc:  # noqa: BLE001 - a report still opens with the standard values
         log.warning("cts.report_settings_unavailable", bank_id=bank_id, error=type(exc).__name__)

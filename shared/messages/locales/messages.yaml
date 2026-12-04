@@ -58489,11 +58489,18 @@ UI_RPT_COL_AVERAGE_HANDLING_S:
   en: "Average handling (s)"
   hi: ""
 
-UI_RPT_COL_OVERRIDES:
+UI_RPT_COL_OVERRODE_MAKER:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "Overrides"
+  en: "Overruled the maker"
+  hi: ""
+
+UI_RPT_COL_OVERRODE_SYSTEM:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Overruled the system"
   hi: ""
 
 UI_RPT_T_HUMAN_REVIEW_PRODUCTIVITY:
