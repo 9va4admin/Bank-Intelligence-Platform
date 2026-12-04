@@ -158,7 +158,7 @@ The Hindi folder was found damaged on 2026-11-27 (all test images and most valid
 
 ### Other languages
 
-Urdu is training; it is the last of the ten. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
+Urdu, the last of the ten, is on hold part-trained (4 Dec 2026), so it has no result. Two data problems were found and fixed on the way: Oriya's validation and test images had unpacked one folder too deep, and about 15 Urdu label rows use a space instead of a tab.
 
 ## Superseded: quick pipeline checks (2026-11-23 and 2026-11-24)
 
@@ -196,3 +196,23 @@ python scripts/htr_research/train_full.py --root <dataset> --layout <ids|text|gt
 ```
 
 A run resumes from its last finished epoch if interrupted (`--fresh` starts over). Result files are kept outside the repository.
+
+## Word-list correction: Telugu and Hindi (4 Dec 2026)
+
+A recognised word that is not a training word is replaced by a training word one edit away (the most common one
+if several; none if tied). The setting was chosen on the validation split and applied once to the saved test
+predictions. No retraining. Script: `scripts/htr_research/lexicon.py`.
+
+| Language | Word list | Word error before | After | Words fixed | Words broken |
+|---|---|---|---|---|---|
+| Telugu | 11,737 | 63.7% | 27.9% | 6,471 | 68 |
+| Hindi | 9,539 | 26.7% | 14.2% | 1,613 | 0 |
+
+- Telugu test words **in** the list (15,779): 63.9% to 22.9%. Words **not** in the list (2,119): 61.9% to 65.1%,
+  that is, correction helps nothing there and breaks 68.
+- Every Hindi test word is in the list, so the Hindi figure says nothing about new words.
+- Sampling margin on the "after" figures is under 1 point (95%); the real uncertainty is larger because words from
+  one writer are not independent.
+- Use only where the vocabulary is closed, such as amounts in words (which would need its own list). Do not use for
+  payee or person names. These are not cheque images, so this is not cheque accuracy.
+- Hindi still has only 7 training writers; more writers is the next lever there.
