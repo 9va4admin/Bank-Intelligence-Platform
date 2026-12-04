@@ -57,6 +57,7 @@ class ReportResponse(BaseModel):
     date_from: dt.date
     date_to: dt.date
     next_cursor: Optional[str] = None
+    by_sub_member: bool = False           # this caller may narrow this report to one sub-member
 
 
 def _summary(report: rs.Report) -> ReportSummary:
@@ -134,7 +135,8 @@ async def get_report(
     summary = _summary(report)
     response.headers["Cache-Control"] = "no-store"
     return ReportResponse(id=report.id, title=summary.title, columns=summary.columns, rows=rows[:limit],
-                          date_from=start, date_to=end, next_cursor=str(cursor + limit) if len(rows) > limit else None)
+                          date_from=start, date_to=end,
+                          by_sub_member=report.by_sub_member and not rs.is_sub_member(ctx), next_cursor=str(cursor + limit) if len(rows) > limit else None)
 
 
 @router_v1.get("/{report_id}/csv")

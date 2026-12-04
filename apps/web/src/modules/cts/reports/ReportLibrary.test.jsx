@@ -28,6 +28,7 @@ beforeEach(() => {
     calls.push(u)
     if (u.includes('/csv')) return answers.csv ?? reply({}, 503)
     if (u.includes('/v1/branches')) return reply({ branches: [{ branch_id: 'B1', branch_name: 'Udupi' }] })
+    if (u.includes('/v1/cts/smb')) return answers.smb ?? reply({ sub_members: [{ sub_member_id: 'S1', bank_name: 'Sample Co-op' }] })
     if (u.includes('/v1/processing-units')) return reply({ processing_units: [{ pu_id: 'PU1', pu_name: 'Coastal Unit' }] })
     if (u.endsWith('/v1/cts/reports')) return reply({ reports: [{ id: 'daily-clearing', title: 'Daily clearing' }] })
     return answers.report ?? reply(REPORT)
@@ -53,6 +54,28 @@ describe('report page', () => {
     fireEvent.change(screen.getByLabelText(msg('UI_RPT_BRANCH')), { target: { value: 'B1' } })
     fireEvent.change(screen.getByLabelText(msg('UI_RPT_FROM')), { target: { value: '2026-11-01' } })
     await waitFor(() => expect(calls.some(u => u.includes('branch=B1') && u.includes('date_from=2026-11-01'))).toBe(true))
+  })
+
+  it('narrows to one sub-member where the report allows it', async () => {
+    answers.report = reply({ ...REPORT, by_sub_member: true })
+    open()
+    await screen.findByRole('option', { name: 'Sample Co-op' })
+    fireEvent.change(screen.getByLabelText(msg('UI_RPT_SUB_MEMBER')), { target: { value: 'S1' } })
+    await waitFor(() => expect(calls.some(u => u.includes('smb=S1'))).toBe(true))
+  })
+
+  it('offers no sub-member filter where the report cannot be split that way', async () => {
+    open()
+    await screen.findByRole('cell', { name: 'Manipal' })
+    expect(screen.queryByLabelText(msg('UI_RPT_SUB_MEMBER'))).toBeNull()
+  })
+
+  it('offers no sub-member filter to a bank that has none to choose', async () => {
+    answers.smb = reply({}, 403)
+    answers.report = reply({ ...REPORT, by_sub_member: true })
+    open()
+    await screen.findByRole('cell', { name: 'Manipal' })
+    expect(screen.queryByLabelText(msg('UI_RPT_SUB_MEMBER'))).toBeNull()
   })
 
   it('shows no figures when the service refuses', async () => {

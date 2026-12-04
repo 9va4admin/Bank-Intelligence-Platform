@@ -58293,6 +58293,13 @@ UI_ALERTING_RK_DOWNLOAD:
   en: "Download report"
   hi: ""
 
+UI_RPT_SUB_MEMBER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sub-member"
+  hi: ""
+
 UI_RPT_BRANCH:
   severity: INFO
   surface: [UI]

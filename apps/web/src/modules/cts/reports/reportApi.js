@@ -19,8 +19,10 @@ export async function getJson(url) {
 export const listReports = () => getJson(BASE)
 export const readReport = (id, filters) => getJson(`${BASE}/${encodeURIComponent(id)}${query(filters)}`)
 export const getMasters = async (bankId) => {
-  const [b, p] = await Promise.all([getJson(`${API}/v1/branches?limit=100`), getJson(`${API}/v1/processing-units?bank_id=${encodeURIComponent(bankId)}`)])
+  const [b, p, s] = await Promise.all([getJson(`${API}/v1/branches?limit=100`), getJson(`${API}/v1/processing-units?bank_id=${encodeURIComponent(bankId)}`),
+    getJson(`${API}/v1/cts/smb?active_only=false`)])   // refused for anyone but the sponsor bank: no list, no filter
   return {
+    subMembers: (s.body?.sub_members ?? []).map(x => [x.sub_member_id, x.bank_name]),
     units: (p.body?.processing_units ?? []).map(u => [u.pu_id, u.pu_name]),
     branches: (b.body?.branches ?? []).map(x => [x.branch_id, x.branch_name]),
   }

@@ -44,6 +44,10 @@ class Report:
     sql: str                # yields the fields plus pu_id, branch_id, smb_id
     roles: frozenset
 
+    @property
+    def by_sub_member(self) -> bool:
+        return "NULL::text AS smb_id" not in self.sql
+
 
 def _columns(*pairs: str) -> tuple:
     return tuple((f, f"UI_RPT_COL_{k}") for f, k in (p.split(":") for p in pairs))

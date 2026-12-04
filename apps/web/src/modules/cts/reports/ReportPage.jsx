@@ -6,14 +6,15 @@ import { useBankContext } from '../../../shared/context/BankContext'
 import { msg } from '../../../shared/messages'
 import { downloadReport, getMasters, readReport } from './reportApi'
 
-const NO_FILTERS = { date_from: '', date_to: '', pu: '', branch: '' }
+const NO_FILTERS = { date_from: '', date_to: '', pu: '', branch: '', smb: '' }
 
 function Report({ reportId, isDark }) {
   const { bankId } = useBankContext()
   const [filters, setFilters] = useState(NO_FILTERS)
   const [cursor, setCursor] = useState('')
   const [result, setResult] = useState(null)
-  const [masters, setMasters] = useState({ units: [], branches: [] })
+  const [masters, setMasters] = useState({ units: [], branches: [], subMembers: [] })
+  const [bySubMember, setBySubMember] = useState(false)   // kept while the next page loads
   const [notice, setNotice] = useState('')
   const th = {
     card: isDark ? 'bg-navy-900 border-white/8' : 'bg-white border-slate-200',
@@ -34,7 +35,11 @@ function Report({ reportId, isDark }) {
   useEffect(() => {
     let live = true
     setResult(null)
-    readReport(reportId, { ...filters, cursor }).then(r => { if (live) setResult(r) })
+    readReport(reportId, { ...filters, cursor }).then(r => {
+      if (!live) return
+      setResult(r)
+      if (r.body) setBySubMember(Boolean(r.body.by_sub_member))
+    })
     return () => { live = false }
   }, [reportId, filters, cursor])
 
@@ -63,6 +68,7 @@ function Report({ reportId, isDark }) {
         {dateInput(msg('UI_RPT_TO'), 'date_to')}
         {select(msg('UI_RPT_PU'), 'pu', masters.units)}
         {select(msg('UI_RPT_BRANCH'), 'branch', masters.branches)}
+        {bySubMember && masters.subMembers.length > 0 && select(msg('UI_RPT_SUB_MEMBER'), 'smb', masters.subMembers)}
         {data && <button type="button" onClick={save} className={`ml-auto text-xs px-3 py-1.5 rounded-lg border font-medium ${th.input}`}>{msg('UI_RPT_DOWNLOAD')}</button>}
       </div>
       {notice && <div role="status" className={`text-xs px-3 py-2 rounded-lg border mb-3 ${th.warn}`}>{notice}</div>}
