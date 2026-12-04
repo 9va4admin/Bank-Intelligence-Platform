@@ -58293,13 +58293,6 @@ UI_ALERTING_RK_DOWNLOAD:
   en: "Download report"
   hi: ""
 
-UI_RPT_SAMPLE_NOTICE:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Sample data for demonstration. These are not figures from your bank."
-  hi: ""
-
 UI_RPT_BRANCH:
   severity: INFO
   surface: [UI]
@@ -58319,13 +58312,6 @@ UI_RPT_ALL:
   surface: [UI]
   variables: []
   en: "All"
-  hi: ""
-
-UI_RPT_DATE:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Business date"
   hi: ""
 
 UI_RPT_DOWNLOAD:
@@ -58412,13 +58398,6 @@ UI_RPT_T_DAILY_CLEARING_SUMMARY:
   en: "Daily Clearing Summary"
   hi: ""
 
-UI_RPT_D_DAILY_CLEARING_SUMMARY:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Inward and outward volume and outcomes for the day."
-  hi: ""
-
 UI_RPT_COL_ITEMS:
   severity: INFO
   surface: [UI]
@@ -58461,13 +58440,6 @@ UI_RPT_T_IET_COMPLIANCE:
   en: "IET Compliance"
   hi: ""
 
-UI_RPT_D_IET_COMPLIANCE:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Decision time against the clearing deadline."
-  hi: ""
-
 UI_RPT_COL_REASON:
   severity: INFO
   surface: [UI]
@@ -58494,13 +58466,6 @@ UI_RPT_T_RETURN_REASON_ANALYSIS:
   surface: [UI]
   variables: []
   en: "Return Reason Analysis"
-  hi: ""
-
-UI_RPT_D_RETURN_REASON_ANALYSIS:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Returned items by reason."
   hi: ""
 
 UI_RPT_COL_REVIEWER:
@@ -58536,13 +58501,6 @@ UI_RPT_T_HUMAN_REVIEW_PRODUCTIVITY:
   surface: [UI]
   variables: []
   en: "Human Review Productivity"
-  hi: ""
-
-UI_RPT_D_HUMAN_REVIEW_PRODUCTIVITY:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Reviewer workload and overrides."
   hi: ""
 
 UI_RPT_COL_INSTRUMENT:
@@ -58587,13 +58545,6 @@ UI_RPT_T_MAKER_CHECKER_REGISTER:
   en: "Maker-Checker Register"
   hi: ""
 
-UI_RPT_D_MAKER_CHECKER_REGISTER:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Who made each decision, who checked it and what changed."
-  hi: ""
-
 UI_RPT_COL_ACCOUNT:
   severity: INFO
   surface: [UI]
@@ -58620,13 +58571,6 @@ UI_RPT_T_HIGH_VALUE_CHEQUE_REGISTER:
   surface: [UI]
   variables: []
   en: "High-Value Cheque Register"
-  hi: ""
-
-UI_RPT_D_HIGH_VALUE_CHEQUE_REGISTER:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Items above the bank limit and how they were decided."
   hi: ""
 
 UI_RPT_COL_SCANNED:
@@ -58671,13 +58615,6 @@ UI_RPT_T_BRANCH_AND_PU_SCORECARD:
   en: "Branch and PU Scorecard"
   hi: ""
 
-UI_RPT_D_BRANCH_AND_PU_SCORECARD:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Quality and timeliness by branch."
-  hi: ""
-
 UI_RPT_COL_ITEMS_NEEDING_PPS:
   severity: INFO
   surface: [UI]
@@ -58711,13 +58648,6 @@ UI_RPT_T_POSITIVE_PAY_AND_STOP_PAYMENT:
   surface: [UI]
   variables: []
   en: "Positive Pay and Stop Payment"
-  hi: ""
-
-UI_RPT_D_POSITIVE_PAY_AND_STOP_PAYMENT:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Coverage, mismatches and stops honoured."
   hi: ""
 
 UI_RPT_COL_FLAGGED:
@@ -58755,13 +58685,6 @@ UI_RPT_T_FRAUD_AND_ALTERATION_REVIEW:
   en: "Fraud and Alteration Review"
   hi: ""
 
-UI_RPT_D_FRAUD_AND_ALTERATION_REVIEW:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Flagged items and what reviewers concluded."
-  hi: ""
-
 UI_RPT_COL_EXCEPTION:
   severity: INFO
   surface: [UI]
@@ -58788,13 +58711,6 @@ UI_RPT_T_RECONCILIATION_EXCEPTIONS:
   surface: [UI]
   variables: []
   en: "Reconciliation Exceptions"
-  hi: ""
-
-UI_RPT_D_RECONCILIATION_EXCEPTIONS:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Unmatched items and how long they have been open."
   hi: ""
 
 UI_RPT_COL_HELD_AT_BRANCH:
@@ -58839,13 +58755,6 @@ UI_RPT_T_ORIGINAL_INSTRUMENT_CUSTODY:
   en: "Original Instrument Custody"
   hi: ""
 
-UI_RPT_D_ORIGINAL_INSTRUMENT_CUSTODY:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Handover and receipt of original cheques."
-  hi: ""
-
 UI_RPT_COL_USER:
   severity: INFO
   surface: [UI]
@@ -58867,13 +58776,6 @@ UI_RPT_T_ACCESS_AND_CONFIGURATION_CHANGES:
   en: "Access and Configuration Changes"
   hi: ""
 
-UI_RPT_D_ACCESS_AND_CONFIGURATION_CHANGES:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Logins, role changes and approved settings changes."
-  hi: ""
-
 UI_RPT_COL_SUB_MEMBER:
   severity: INFO
   surface: [UI]
@@ -58893,13 +58795,6 @@ UI_RPT_T_SUB_MEMBER_ACTIVITY:
   surface: [UI]
   variables: []
   en: "Sub-Member Activity"
-  hi: ""
-
-UI_RPT_D_SUB_MEMBER_ACTIVITY:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Volumes by sub-member for the sponsor bank."
   hi: ""
 
 PLATFORM_KEY_SERVICE_NEEDS_TLS:
@@ -58998,4 +58893,74 @@ API_REPORT_NOT_RECORDED:
   surface: [UI]
   variables: []
   en: "Not recorded"
+  hi: ""
+
+UI_RPT_NOT_RECORDED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Not recorded"
+  hi: ""
+
+UI_RPT_FROM:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "From"
+  hi: ""
+
+UI_RPT_TO:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "To"
+  hi: ""
+
+UI_RPT_LOADING:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Loading report"
+  hi: ""
+
+UI_RPT_UNAVAILABLE:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The report is not available at the moment."
+  hi: ""
+
+UI_RPT_BAD_DATES:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The date range is not valid."
+  hi: ""
+
+UI_RPT_DOWNLOAD_FAILED:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The download failed. Nothing was saved."
+  hi: ""
+
+UI_RPT_TRUNCATED:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The file was cut off at the row limit. Narrow the dates to get everything."
+  hi: ""
+
+UI_RPT_FIRST_PAGE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "First page"
+  hi: ""
+
+UI_RPT_NEXT_PAGE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Next page"
   hi: ""

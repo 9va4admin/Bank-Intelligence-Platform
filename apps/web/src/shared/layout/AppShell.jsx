@@ -11,7 +11,7 @@ import PinnedAlerts from './PinnedAlerts'
 import { useInbox } from '../hooks/useInbox'
 import { msg } from '../messages'
 import { msg as uiMsg } from '../messages'
-import { REPORTS } from '../../modules/cts/reports/reportData'
+import useReportList from '../../modules/cts/reports/useReportList'
 
 
 // Nav item visibility is controlled by two independent gates:
@@ -142,7 +142,6 @@ const SIDEBAR_MODULES = [
           { to: '/cts/reconciliation',  label: uiMsg('UI_APPSHELL_RECONCILIATION'),     perm: 'smb:view_ledger'     },
           { to: '/cts/analytics',       label: uiMsg('UI_APPSHELL_ANALYTICS'),          perm: 'cts:view_analytics'  },
           { to: '/cts/compliance',      label: uiMsg('UI_APPSHELL_COMPLIANCE_CERT'),    perm: 'audit:read'          },
-          ...REPORTS.map(r => ({ to: `/cts/reports/${r.id}`, label: uiMsg(r.title), perm: 'cts:view_analytics' })),
         ],
       },
       {
@@ -336,7 +335,19 @@ function activeModuleId(pathname) {
 
 // ── AppShell ────────────────────────────────────────────────────────────────
 
+// The report links come from the server, which decides what each user may open.
+function withReports(modules, reports) {
+  if (!reports.length) return modules
+  const heading = uiMsg('UI_APPSHELL_REPORTS')
+  const links = reports.map(r => ({ to: `/cts/reports/${r.id}`, label: r.title }))
+  return modules.map(mod => ({
+    ...mod,
+    sections: mod.sections.map(sec => (sec.label === heading ? { ...sec, items: [...sec.items, ...links] } : sec)),
+  }))
+}
+
 export default function AppShell({ children }) {
+  const reports = useReportList()
   const { isDark, toggle } = useTheme()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
@@ -441,7 +452,7 @@ export default function AppShell({ children }) {
 
         {/* Nav modules */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden py-2 scrollbar-thin">
-          {SIDEBAR_MODULES.map((mod) => (
+          {withReports(SIDEBAR_MODULES, reports).map((mod) => (
             <SidebarModule
               key={mod.id}
               mod={mod}
