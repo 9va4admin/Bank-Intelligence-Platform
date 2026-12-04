@@ -58349,13 +58349,6 @@ UI_RPT_NO_ROWS:
   en: "No rows for this selection."
   hi: ""
 
-UI_RPT_MENU:
-  severity: INFO
-  surface: [UI]
-  variables: []
-  en: "Report Library"
-  hi: ""
-
 UI_RPT_COL_PROCESSING_UNIT:
   severity: INFO
   surface: [UI]

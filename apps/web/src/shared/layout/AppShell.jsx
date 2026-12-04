@@ -142,11 +142,8 @@ const SIDEBAR_MODULES = [
           { to: '/cts/reconciliation',  label: uiMsg('UI_APPSHELL_RECONCILIATION'),     perm: 'smb:view_ledger'     },
           { to: '/cts/analytics',       label: uiMsg('UI_APPSHELL_ANALYTICS'),          perm: 'cts:view_analytics'  },
           { to: '/cts/compliance',      label: uiMsg('UI_APPSHELL_COMPLIANCE_CERT'),    perm: 'audit:read'          },
+          ...REPORTS.map(r => ({ to: `/cts/reports/${r.id}`, label: uiMsg(r.title), perm: 'cts:view_analytics' })),
         ],
-      },
-      {
-        label: uiMsg('UI_RPT_MENU'),
-        items: REPORTS.map(r => ({ to: `/cts/reports/${r.id}`, label: uiMsg(r.title), perm: 'cts:view_analytics' })),
       },
       {
         label: uiMsg('UI_BRANCHDASHBOARD_BRANCH_PORTAL'),
