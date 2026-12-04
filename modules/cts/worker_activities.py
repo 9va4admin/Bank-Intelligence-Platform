@@ -216,7 +216,10 @@ class BoundCTSActivities:
         if self._db_pool is None:
             return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, cipher=cipher)
         async with self._db_pool.acquire() as conn:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, cipher=cipher)
+            result = await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, cipher=cipher)
+            from modules.cts.instrument_record import link_branch
+            await link_branch(conn, inp.bank_id, inp.instrument_id)   # for cheques not ingested from a batch file
+            return result
 
     @activity.defn(name="classify_bucket")
     async def classify_bucket(self, inp):
@@ -441,7 +444,16 @@ class BoundCTSActivities:
     @activity.defn(name="file_to_ngch")
     async def file_to_ngch(self, inp: NGCHFilerInput):
         from modules.cts.workflows.activities.ngch_filer import file_to_ngch as _real
-        return await _real(inp, ngch_adapter=self._ngch_adapter, event_producer=self._event_producer)
+        result = await _real(inp, ngch_adapter=self._ngch_adapter, event_producer=self._event_producer)
+        # Every filing path (straight-through, reviewer, deadline watchdog) passes here.
+        from modules.cts.instrument_record import record_filing
+        if self._db_pool is not None:
+            try:
+                async with self._db_pool.acquire() as conn:
+                    await record_filing(conn, inp.bank_id, inp.instrument_id, inp.decision, result.acknowledgement_id)
+            except Exception as exc:   # the cheque is already filed; a record failure must not fail the activity
+                log.warning("file_to_ngch.record_failed", instrument_id=inp.instrument_id, error=str(exc))
+        return result
 
     # ------------------------------------------------------------------
     # Kafka-backed notifications / mismatch hold
@@ -749,7 +761,8 @@ class BoundCTSActivities:
     @activity.defn(name="insert_inward_instrument")
     async def insert_inward_instrument(self, inp: InsertInwardInstrumentInput):
         return await _insert_inward_instrument(
-            inp, db_pool=self._db_pool, kafka_producer=self._event_producer
+            inp, db_pool=self._db_pool, kafka_producer=self._event_producer,
+            pepper=await _get_pii_pepper(self._config_service, inp.bank_id) or "",
         )
 
     # ------------------------------------------------------------------

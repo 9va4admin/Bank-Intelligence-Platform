@@ -137,6 +137,7 @@ _LAYER3_DEFAULTS: dict[str, Any] = {
     "cts.outward_branch_first_fallback_minutes": 10,  # BRANCH_FIRST: central staff may take an item after it has waited this long
     "cts.outward_checker_scope": "ANY",               # who checks: ANY (not the maker) | CENTRAL
     "cts.outward_cutoff_guard_minutes": 10,           # never leave a staged decision unfiled within this many minutes of the cut-off
+    "cts.report_near_miss_minutes": 15,               # a filing this close to its deadline is reported as a near miss
     "cts.custody_branch_hold_days": 7,                # an original kept at its branch longer than this is flagged overdue for handover
     "cts.custody_retention_years": 10,                # how long central storage keeps an original before it may be disposed of (confirm with the bank)
     "cts.maker_checker_enabled": False,             # True: a reviewer's decision (the maker) goes to a checker before it is filed

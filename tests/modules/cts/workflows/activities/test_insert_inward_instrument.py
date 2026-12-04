@@ -47,16 +47,56 @@ async def test_inserts_an_inward_row_and_returns_its_id():
 
 
 @pytest.mark.asyncio
-async def test_cheque_date_is_a_real_date_and_the_deadline_stays_a_float():
+async def test_receipt_day_is_not_stored_as_the_cheque_date():
     pool = _Pool()
     await insert_inward_instrument(_inp(), db_pool=pool)
-    args = pool.conn.calls[0][1]
-    assert any(isinstance(a, dt.date) and not isinstance(a, dt.datetime) for a in args), "cheque_date must be a date object"
-    assert not any(isinstance(a, str) and a == dt.date.today().isoformat() for a in args)
+    sql, args = pool.conn.calls[0]
+    assert not any(type(a) is dt.date for a in args), "the date on the cheque is unknown until it is read"
+    assert any(isinstance(a, dt.datetime) for a in args)        # received_at: the day it was received
     assert 1_800_000_000.0 in args
+
+
+@pytest.mark.asyncio
+async def test_presenting_bank_is_the_presenting_one_not_the_drawee():
+    pool = _Pool()
+    await insert_inward_instrument(_inp(presenting_bank_rout_no="400229002"), db_pool=pool)
+    args = pool.conn.calls[0][1]
+    assert args.count("400229002") == 1 and args.count("KARB0000001") == 1
+
+
+@pytest.mark.asyncio
+async def test_account_is_hashed_with_the_banks_secret_and_branch_is_linked():
+    from shared.utils.pii_crypto import hash_account_number
+    pool = _Pool()
+    await insert_inward_instrument(_inp(), db_pool=pool, pepper="s3cret")
+    assert hash_account_number("4242424242", "kbl", "s3cret") in pool.conn.calls[0][1]
+    link = [sql for sql, _ in pool.conn.calls if "cts.account_vault" in sql]
+    assert link and "cts.branches" in link[0] and "pu_id" in link[0]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_branch_lookup_does_not_lose_the_cheque():
+    pool = _Pool()
+    original = pool.conn.execute
+
+    async def execute(sql, *args):
+        if "cts.account_vault" in sql:
+            raise RuntimeError("down")
+        await original(sql, *args)
+
+    pool.conn.execute = execute
+    assert (await insert_inward_instrument(_inp(), db_pool=pool)).inserted is True
 
 
 @pytest.mark.asyncio
 async def test_no_database_degrades_without_raising():
     res = await insert_inward_instrument(_inp(), db_pool=None)
     assert res.inserted is False and res.error == "DB_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_without_the_banks_secret_the_cheque_is_kept_but_no_hash_is_stored():
+    pool = _Pool()
+    assert (await insert_inward_instrument(_inp(), db_pool=pool)).inserted is True
+    sql, args = pool.conn.calls[0]
+    assert "" in args and not any(isinstance(a, str) and len(a) == 64 for a in args)

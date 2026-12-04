@@ -542,7 +542,7 @@ async def _bankwise_rows(conn: Any, bank_id: str, day: date, session_uuid: Optio
     inward = await conn.fetch(
         """
         /* q:bankwise_inward */
-        SELECT COALESCE(ci.presenting_ifsc, '') AS ifsc, COUNT(*) AS n, COALESCE(SUM(ci.amount_paise), 0) AS paise,
+        SELECT COALESCE(NULLIF(ci.presenting_ifsc, ''), ci.presenting_bank_code, '') AS ifsc, COUNT(*) AS n, COALESCE(SUM(ci.amount_paise), 0) AS paise,
                COUNT(*) FILTER (WHERE ad.decision = 'STP_CONFIRM' OR hr.reviewer_decision = 'CONFIRM') AS confirmed,
                COUNT(*) FILTER (WHERE ad.decision = 'STP_RETURN' OR hr.reviewer_decision = 'RETURN') AS returned,
                COALESCE(SUM(ci.amount_paise) FILTER (WHERE ad.decision = 'STP_CONFIRM' OR hr.reviewer_decision = 'CONFIRM'), 0) AS confirmed_paise
@@ -550,7 +550,7 @@ async def _bankwise_rows(conn: Any, bank_id: str, day: date, session_uuid: Optio
           LEFT JOIN cts.agent_decisions ad ON ad.instrument_id = ci.instrument_id AND ad.bank_id = ci.bank_id
           LEFT JOIN cts.human_review_items hr ON hr.instrument_id = ci.instrument_id AND hr.bank_id = ci.bank_id
          WHERE ci.bank_id = $1 AND ci.direction = 'INWARD' AND ci.received_at::date = $2::date
-         GROUP BY COALESCE(ci.presenting_ifsc, '')
+         GROUP BY COALESCE(NULLIF(ci.presenting_ifsc, ''), ci.presenting_bank_code, '')
          ORDER BY paise DESC
         """,
         bank_id, day,

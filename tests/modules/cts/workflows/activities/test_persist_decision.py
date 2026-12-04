@@ -72,13 +72,13 @@ class TestPersistDecisionHappyPath:
     async def test_calls_db_execute_once(self):
         conn = _fake_db()
         await persist_agent_decision(_fake_input(), db_conn=conn)
-        assert conn.execute.call_count == 1
+        assert conn.execute.call_count == 2   # the decision, then the cheque row
 
     @pytest.mark.asyncio
     async def test_sql_targets_cts_agent_decisions(self):
         conn = _fake_db()
         await persist_agent_decision(_fake_input(), db_conn=conn)
-        sql_call = conn.execute.call_args[0][0]
+        sql_call = conn.execute.call_args_list[0][0][0]
         assert "cts.agent_decisions" in sql_call
 
     @pytest.mark.asyncio
@@ -86,7 +86,7 @@ class TestPersistDecisionHappyPath:
         inp = _fake_input(fraud_score=0.91)
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         # values are positional args after the SQL string
         assert 0.91 in call_args[1:]
 
@@ -96,7 +96,7 @@ class TestPersistDecisionHappyPath:
         inp = _fake_input(shap_values=shap)
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         json_arg = next((a for a in call_args[1:] if isinstance(a, str) and '"sig_mismatch' in a), None)
         assert json_arg is not None
         assert json.loads(json_arg) == shap
@@ -109,7 +109,7 @@ class TestPersistDecisionHappyPath:
         )
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         assert 412 in call_args[1:]
 
     @pytest.mark.asyncio
@@ -117,7 +117,7 @@ class TestPersistDecisionHappyPath:
         inp = _fake_input(decision="STP_RETURN")
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         assert "STP_RETURN" in call_args[1:]
 
     @pytest.mark.asyncio
@@ -125,7 +125,7 @@ class TestPersistDecisionHappyPath:
         inp = _fake_input(ocr_engines_used=["got-ocr2.0:cascade-1", "indic_ocr:paddle/devanagari"])
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         json_arg = next((a for a in call_args[1:] if isinstance(a, str) and "got-ocr2.0" in a), None)
         assert json_arg is not None
         assert json.loads(json_arg) == ["got-ocr2.0:cascade-1", "indic_ocr:paddle/devanagari"]
@@ -135,7 +135,7 @@ class TestPersistDecisionHappyPath:
         inp = _fake_input(indic_ocr_kill_switch_active=True)
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         assert True in call_args[1:]
 
 
@@ -225,7 +225,7 @@ class TestPersistDecisionColumnTypes:
         conn = _fake_db()
         result = await persist_agent_decision(inp, db_conn=conn)
         assert result.success is True
-        arg1 = conn.execute.call_args[0][1]
+        arg1 = conn.execute.call_args_list[0][0][1]
         assert isinstance(arg1, _u.UUID)
 
     @pytest.mark.asyncio
@@ -234,13 +234,13 @@ class TestPersistDecisionColumnTypes:
         u = str(_u.uuid4())
         conn = _fake_db()
         await persist_agent_decision(_fake_input(instrument_id=u), db_conn=conn)
-        assert conn.execute.call_args[0][1] == _u.UUID(u)
+        assert conn.execute.call_args_list[0][0][1] == _u.UUID(u)
 
     @pytest.mark.asyncio
     async def test_ocr_engines_are_passed_as_a_json_string_for_the_jsonb_column(self):
         conn = _fake_db()
         await persist_agent_decision(_fake_input(ocr_engines_used=["hf-cloud:qwen"]), db_conn=conn)
-        args = conn.execute.call_args[0]
+        args = conn.execute.call_args_list[0][0]
         assert '["hf-cloud:qwen"]' in [a for a in args if isinstance(a, str)]
         assert not any(a == ["hf-cloud:qwen"] for a in args)
 
@@ -254,7 +254,7 @@ class TestPersistDecisionInstrumentCategory:
         inp = _fake_input(instrument_category="DEMAND_DRAFT")
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         assert "DEMAND_DRAFT" in call_args[1:]
 
     @pytest.mark.asyncio
@@ -262,5 +262,28 @@ class TestPersistDecisionInstrumentCategory:
         inp = _fake_input()
         conn = _fake_db()
         await persist_agent_decision(inp, db_conn=conn)
-        call_args = conn.execute.call_args[0]
+        call_args = conn.execute.call_args_list[0][0]
         assert "CHEQUE" in call_args[1:]
+
+
+@pytest.mark.asyncio
+async def test_decision_carries_unit_and_cheque_date_back_to_the_records():
+    """Processing unit comes from the cheque row; the date read off the cheque and the outcome go back to it."""
+    import datetime as dt
+    from modules.cts.workflows.activities.persist_decision import PersistDecisionInput, persist_agent_decision
+
+    calls = []
+
+    class _Conn:
+        async def execute(self, sql, *args):
+            calls.append((sql, args))
+
+    inp = PersistDecisionInput(instrument_id="I1", bank_id="kbl", workflow_id="w1", decision="STP_CONFIRM",
+                               decision_reason="ok", fraud_score=0.1, shap_values={}, processing_started_at=1.0,
+                               processing_completed_at=2.0, cheque_date="2026-11-30")
+    assert (await persist_agent_decision(inp, db_conn=_Conn())).success
+    insert_sql = calls[0][0]
+    assert "pu_id" in insert_sql and "smb_id" in insert_sql and "cts.cheque_instruments" in insert_sql
+    update_sql, update_args = calls[1]
+    assert "UPDATE cts.cheque_instruments" in update_sql and "decision_outcome" in update_sql
+    assert dt.date(2026, 11, 30) in update_args and "STP_CONFIRM" in update_args

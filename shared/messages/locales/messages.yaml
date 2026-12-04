@@ -58971,3 +58971,31 @@ API_ACCOUNT_NUMBER_UNREADABLE:
   variables: []
   en: "The account number could not be shown safely right now. Try again."
   hi: ""
+
+API_REPORT_NOT_FOUND:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Report not found."
+  hi: ""
+
+API_REPORT_BAD_DATES:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The date range is not valid."
+  hi: ""
+
+API_REPORT_UNAVAILABLE:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The report is not available at the moment."
+  hi: ""
+
+API_REPORT_NOT_RECORDED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Not recorded"
+  hi: ""

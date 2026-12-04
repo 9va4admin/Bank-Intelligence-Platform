@@ -233,6 +233,7 @@ layer3:
     outward_high_value_ranges: ["₹[5L-10L]", "₹[10L-1Cr]", "₹[>1Cr]"]   # masked amount ranges that make an outward item OUT_HV
     outward_bucket_priority: ["OUT_HV", "OUT_MISMATCH", "OUT_COMPLIANCE", "OUT_REVIEW"]
     # Custody of original instruments
+    report_near_miss_minutes: 15                # a filing this close to its deadline is reported as a near miss
     custody_branch_hold_days: 7                 # an original held at its branch longer than this is flagged overdue
     custody_retention_years: 10                 # placeholder: confirm the period with the bank before go-live
 

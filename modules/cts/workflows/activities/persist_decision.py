@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, List, Optional
 
 import structlog
@@ -53,6 +53,7 @@ class PersistDecisionInput(BaseModel):
     iet_margin_seconds: int = 0
     steps_digest: Optional[dict] = None
     registry_version: Optional[str] = None
+    cheque_date: Optional[str] = None     # ISO date read off the cheque
 
 
 class PersistDecisionResult(BaseModel):
@@ -69,7 +70,7 @@ INSERT INTO cts.agent_decisions (
     signature_match_score, signature_verdict, pps_checked, pps_verdict,
     cbs_balance_status, degraded_mode, ocr_engines_used,
     indic_ocr_kill_switch_active, instrument_category, iet_margin_seconds,
-    steps_digest, registry_version
+    steps_digest, registry_version, pu_id, smb_id
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
@@ -77,9 +78,18 @@ INSERT INTO cts.agent_decisions (
     $13, $14, $15, $16,
     $17, $18, $19,
     $20, $21, $22,
-    $23, $24
+    $23, $24,
+    (SELECT pu_id::text FROM cts.cheque_instruments WHERE bank_id = $2 AND instrument_id = $1 LIMIT 1),
+    (SELECT sub_member_id::text FROM cts.cheque_instruments WHERE bank_id = $2 AND instrument_id = $1 LIMIT 1)
 )
 ON CONFLICT (workflow_id) DO NOTHING
+""".strip()
+
+
+_OUTCOME_SQL = """
+UPDATE cts.cheque_instruments
+   SET decision_outcome = $3, fraud_score = $4, cheque_date = COALESCE($5, cheque_date)
+ WHERE instrument_id = $1 AND bank_id = $2
 """.strip()
 
 
@@ -150,6 +160,15 @@ async def persist_agent_decision(
                 error=str(exc),
             )
             return PersistDecisionResult(success=False)
+
+        try:
+            await db_conn.execute(
+                _OUTCOME_SQL, to_instrument_uuid(inp.bank_id, inp.instrument_id), inp.bank_id, inp.decision,
+                inp.fraud_score, date.fromisoformat(inp.cheque_date) if inp.cheque_date else None,
+            )
+        except Exception as exc:   # the decision itself is stored; only the cheque row lags
+            log.warning("persist_agent_decision.cheque_row_not_updated", bank_id=inp.bank_id,
+                        workflow_id=inp.workflow_id, error=str(exc))
 
         log.info(
             "persist_agent_decision.stored",

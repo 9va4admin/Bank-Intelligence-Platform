@@ -536,6 +536,7 @@ class ChequeProcessingWorkflow:
                         ocr_engines_used=_ocr_engines_used,
                         indic_ocr_kill_switch_active=_indic_ks_active,
                         instrument_category=_instrument_category,
+                        cheque_date=_ocr_cheque_date.isoformat() if _ocr_cheque_date else None,
                         iet_margin_seconds=0,
                         steps_digest=_digest.model_dump(),
                         registry_version=_digest.registry_version,

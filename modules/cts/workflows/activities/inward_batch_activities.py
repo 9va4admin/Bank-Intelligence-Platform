@@ -54,6 +54,13 @@ class ParsedBatchItem:
     front_gray_ds_offset: int
     front_gray_image_offset: int
     front_gray_image_length: int
+    presenting_bank_rout_no: str = ""   # from the UDK in the presentment file
+
+
+def _presenting_rout_no(udk: str) -> str:
+    """UDK = PresentmentDate(8) + PresentingBankRoutNo(9) + cycle + item sequence."""
+    code = (udk or "")[8:17]
+    return code if len(code) == 9 and code.isdigit() else ""
 
 
 # ── parse_inward_batch ────────────────────────────────────────────────────────
@@ -165,6 +172,7 @@ async def parse_inward_batch(
                     front_gray_ds_offset=cxf_item.front_gray_ds_offset,
                     front_gray_image_offset=cxf_item.front_gray_image_offset,
                     front_gray_image_length=cxf_item.front_gray_image_length,
+                    presenting_bank_rout_no=_presenting_rout_no(getattr(pxf_inst, "udk", "")),
                 ))
 
         except Exception as exc:
@@ -231,6 +239,7 @@ def _item_to_dict(item: ParsedBatchItem) -> dict:
         "drawee_ifsc": item.drawee_ifsc,
         "drawee_account": item.drawee_account,
         "amount_paise": item.amount_paise,
+        "presenting_bank_rout_no": item.presenting_bank_rout_no,
         "front_bw_ds_offset": item.front_bw_ds_offset,
         "front_bw_image_offset": item.front_bw_image_offset,
         "front_bw_image_length": item.front_bw_image_length,

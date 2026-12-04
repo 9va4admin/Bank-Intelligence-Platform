@@ -214,6 +214,7 @@ class InwardBatchIngestionWorkflow:
                     drawee_ifsc=item_dict["drawee_ifsc"],
                     drawee_account=item_dict["drawee_account"],
                     amount_paise=item_dict["amount_paise"],
+                    presenting_bank_rout_no=item_dict.get("presenting_bank_rout_no", ""),
                     front_bw_key=upload_result.front_bw_key,
                     back_bw_key=upload_result.back_bw_key,
                     front_gray_key=upload_result.front_gray_key,

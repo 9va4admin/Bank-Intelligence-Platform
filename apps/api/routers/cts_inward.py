@@ -1290,7 +1290,7 @@ async def get_inward_analytics(
         branch_rows = await conn.fetch(
             f"""
             SELECT
-                COALESCE(ci.presenting_ifsc, 'UNKNOWN')                               AS branch,
+                COALESCE(NULLIF(ci.presenting_ifsc, ''), NULLIF(ci.presenting_bank_code, ''), 'UNKNOWN')                               AS branch,
                 COUNT(*)::int                                                          AS processed,
                 COALESCE(ROUND(
                     100.0 * COUNT(*) FILTER (WHERE ad.decision = 'HUMAN_REVIEW')
@@ -1308,7 +1308,7 @@ async def get_inward_analytics(
             WHERE ad.bank_id = $1
               AND ad.processing_started_at >= NOW() - ($2 * INTERVAL '1 day')
               AND ($3::text IS NULL OR ad.instrument_category = $3)
-            GROUP BY ci.presenting_ifsc
+            GROUP BY COALESCE(NULLIF(ci.presenting_ifsc, ''), NULLIF(ci.presenting_bank_code, ''), 'UNKNOWN')
             ORDER BY COUNT(*) DESC
             LIMIT {_ANALYTICS_TOP_N}
             """,

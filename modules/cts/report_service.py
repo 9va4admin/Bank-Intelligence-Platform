@@ -1,0 +1,311 @@
+"""The 13 clearing reports: who may open each one, how far they see, and the SQL behind it.
+
+Scope is applied in one place (build_query), around every report: bank, sub-member, processing unit, branch and, for
+reviewers, their own rows. A filter chosen on screen can only narrow it. A row with no recorded branch or unit is
+hidden from anyone limited to branches or units. A value the platform does not record is NULL, never zero.
+No report returns a customer name or a full account number.
+"""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import re
+import time
+from dataclasses import dataclass
+from typing import Any, Optional
+from zoneinfo import ZoneInfo
+
+from shared.auth.rbac import BankType, Role, UserContext
+
+_ANY_PU = "ALL"
+_SMB_REPORTS = {"daily-clearing", "iet-compliance", "return-reasons", "high-value", "smb-activity"}
+_SMB_ROLES = {Role.SMB_ADMIN, Role.SMB_EDITOR, Role.SMB_VIEWER}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Bank settings the figures depend on."""
+    timezone: str = "Asia/Kolkata"
+    near_miss_minutes: int = 15
+    fraud_threshold: float = 0.72
+    custody_hold_days: int = 7
+
+
+@dataclass(frozen=True)
+class Report:
+    id: str
+    title_key: str
+    columns: tuple          # (field, column heading message key)
+    sql: str                # yields the fields plus pu_id, branch_id, smb_id
+    roles: frozenset
+
+
+def _columns(*pairs: str) -> tuple:
+    return tuple((f, f"UI_RPT_COL_{k}") for f, k in (p.split(":") for p in pairs))
+
+
+def _day(column: str) -> str:
+    return f"{column} >= :starts AND {column} < :ends"
+
+
+_OUTCOME = ("COALESCE(ci.decision_outcome, (SELECT d.decision FROM cts.agent_decisions d WHERE d.bank_id = ci.bank_id "
+            "AND d.instrument_id = ci.instrument_id ORDER BY d.created_at DESC LIMIT 1))")
+_UNFILED_PAST = "(ci.filed_at IS NULL AND extract(epoch FROM now()) > ci.iet_deadline)"
+_ITEM = "COALESCE(ci.ngch_instrument_ref, ci.instrument_id::text)"
+
+MANAGER, COMPLIANCE, REVIEWER = Role.OPS_MANAGER, Role.COMPLIANCE_OFFICER, Role.OPS_REVIEWER
+FRAUD, IT_ADMIN, BRANCH, EXAMINER = Role.FRAUD_ANALYST, Role.BANK_IT_ADMIN, Role.BRANCH_MANAGER, Role.RBI_EXAMINER
+
+
+def _report(report_id: str, title: str, roles: tuple, columns: tuple, sql: str) -> Report:
+    return Report(report_id, f"UI_RPT_T_{title}",
+                  _columns("processing_unit:PROCESSING_UNIT", "branch:BRANCH", *columns), " ".join(sql.split()),
+                  frozenset(roles) | {Role.PLATFORM_ADMIN})
+
+
+REPORTS: dict[str, Report] = {r.id: r for r in (
+    _report("daily-clearing", "DAILY_CLEARING_SUMMARY", (MANAGER,),
+            ("inward_items:INWARD_ITEMS", "auto_confirmed:AUTO_CONFIRMED", "auto_returned:AUTO_RETURNED",
+             "human_review:HUMAN_REVIEW", "outward_items:OUTWARD_ITEMS", "pending:PENDING"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
+               count(*) FILTER (WHERE ci.direction = 'INWARD') AS inward_items,
+               count(*) FILTER (WHERE ci.direction = 'INWARD' AND {_OUTCOME} = 'STP_CONFIRM') AS auto_confirmed,
+               count(*) FILTER (WHERE ci.direction = 'INWARD' AND {_OUTCOME} = 'STP_RETURN') AS auto_returned,
+               count(*) FILTER (WHERE ci.direction = 'INWARD' AND {_OUTCOME} = 'HUMAN_REVIEW') AS human_review,
+               count(*) FILTER (WHERE ci.direction = 'OUTWARD') AS outward_items,
+               count(*) FILTER (WHERE ci.direction = 'INWARD' AND ci.filed_at IS NULL) AS pending
+          FROM cts.cheque_instruments ci
+         WHERE ci.bank_id = :bank AND {_day('ci.received_at')}
+         GROUP BY 1, 2, 3"""),
+    _report("iet-compliance", "IET_COMPLIANCE", (MANAGER, COMPLIANCE),
+            ("items:ITEMS", "within_deadline:WITHIN_DEADLINE", "near_misses:NEAR_MISSES", "breaches:BREACHES",
+             "median_decision_s:MEDIAN_DECISION_S"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
+               count(*) AS items,
+               count(*) FILTER (WHERE ci.filed_at IS NOT NULL AND NOT ci.iet_breached) AS within_deadline,
+               count(*) FILTER (WHERE ci.filed_at IS NOT NULL AND NOT ci.iet_breached
+                                  AND extract(epoch FROM ci.filed_at) > ci.iet_deadline - :near_miss_seconds) AS near_misses,
+               count(*) FILTER (WHERE ci.iet_breached OR {_UNFILED_PAST}) AS breaches,
+               round((percentile_cont(0.5) WITHIN GROUP (ORDER BY d.processing_duration_ms) / 1000.0)::numeric, 1) AS median_decision_s
+          FROM cts.cheque_instruments ci
+          LEFT JOIN LATERAL (SELECT a.processing_duration_ms FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
+                              AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
+         WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
+         GROUP BY 1, 2, 3"""),
+    _report("return-reasons", "RETURN_REASON_ANALYSIS", (MANAGER, COMPLIANCE),
+            ("reason:REASON", "items:ITEMS", "value_band:VALUE_BAND", "customer_fault:CUSTOMER_FAULT"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
+               substring(split_part(d.decision_reason, ':', 1) FROM '^[A-Za-z0-9_]+$') AS reason,
+               count(DISTINCT ci.instrument_id) AS items, ci.amount_range AS value_band, NULL::text AS customer_fault
+          FROM cts.cheque_instruments ci
+          LEFT JOIN LATERAL (SELECT a.decision_reason FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
+                              AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
+         WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
+           AND (ci.final_decision = 'RETURN' OR {_OUTCOME} = 'STP_RETURN')
+         GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id, 4, ci.amount_range"""),
+    _report("review-productivity", "HUMAN_REVIEW_PRODUCTIVITY", (MANAGER, REVIEWER),
+            ("reviewer:REVIEWER", "items:ITEMS", "average_wait_min:AVERAGE_WAIT_MIN",
+             "average_handling_s:AVERAGE_HANDLING_S", "overrides:OVERRIDES"), f"""
+        SELECT COALESCE(h.assigned_pu_id, ci.pu_id) AS pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
+               h.assigned_reviewer_id AS reviewer, count(*) AS items,
+               round(avg(extract(epoch FROM h.assigned_at - h.created_at) / 60.0)::numeric, 1) AS average_wait_min,
+               round(avg(extract(epoch FROM h.reviewed_at - h.assigned_at))::numeric, 0) AS average_handling_s,
+               NULL::bigint AS overrides
+          FROM cts.human_review_items h
+          LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = h.bank_id AND ci.instrument_id = h.instrument_id
+         WHERE h.bank_id = :bank AND h.status = 'DECIDED' AND {_day('h.reviewed_at')}
+         GROUP BY 1, 2, 3, 4"""),
+    _report("maker-checker", "MAKER_CHECKER_REGISTER", (MANAGER, COMPLIANCE, EXAMINER),
+            ("instrument:INSTRUMENT", "maker:MAKER", "maker_decision:MAKER_DECISION", "checker:CHECKER",
+             "checker_decision:CHECKER_DECISION"), f"""
+        SELECT NULL::text AS pu_id, e.branch_id, NULL::text AS smb_id,
+               s.instrument_id AS instrument, s.maker_id AS maker, s.maker_decision, s.checker_id AS checker,
+               CASE WHEN s.checker_id IS NULL THEN NULL ELSE s.status END AS checker_decision
+          FROM cts.outward_review_stage s
+          LEFT JOIN LATERAL (SELECT o.branch_id FROM cts.outward_scan_events o WHERE o.bank_id = s.bank_id
+                              AND o.instrument_id = s.instrument_id LIMIT 1) e ON TRUE
+         WHERE s.bank_id = :bank AND {_day('s.made_at')}"""),
+    _report("high-value", "HIGH_VALUE_CHEQUE_REGISTER", (MANAGER, COMPLIANCE),
+            ("instrument:INSTRUMENT", "account:ACCOUNT", "value_band:VALUE_BAND", "decision:DECISION",
+             "decided_by:DECIDED_BY"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, {_ITEM} AS instrument,
+               '****' || right(ci.account_last4, 4) AS account, ci.amount_range AS value_band,
+               COALESCE(ci.final_decision, {_OUTCOME}) AS decision,
+               (SELECT h.assigned_reviewer_id FROM cts.human_review_items h WHERE h.bank_id = ci.bank_id
+                   AND h.instrument_id = ci.instrument_id AND h.status = 'DECIDED' LIMIT 1) AS decided_by
+          FROM cts.cheque_instruments ci
+         WHERE ci.bank_id = :bank AND ci.amount_range IN ('HIGH_VALUE', 'VERY_HIGH_VALUE') AND {_day('ci.received_at')}"""),
+    _report("branch-scorecard", "BRANCH_AND_PU_SCORECARD", (MANAGER, BRANCH),
+            ("scanned:SCANNED", "image_rejections:IMAGE_REJECTIONS", "mismatches:MISMATCHES",
+             "cut_off_misses:CUT_OFF_MISSES", "score:SCORE"), f"""
+        SELECT NULL::text AS pu_id, e.branch_id, NULL::text AS smb_id, count(*) AS scanned,
+               count(*) FILTER (WHERE e.outcome LIKE '%REJECT%') AS image_rejections,
+               count(*) FILTER (WHERE e.mismatch_id IS NOT NULL) AS mismatches,
+               NULL::bigint AS cut_off_misses, NULL::bigint AS score
+          FROM cts.outward_scan_events e
+         WHERE e.bank_id = :bank AND {_day('e.scanned_at')}
+         GROUP BY e.branch_id"""),
+    _report("pps-stop", "POSITIVE_PAY_AND_STOP_PAYMENT", (MANAGER,),
+            ("items_needing_pps:ITEMS_NEEDING_PPS", "registered:REGISTERED", "mismatches:MISMATCHES",
+             "stop_instructions:STOP_INSTRUCTIONS", "stops_honoured:STOPS_HONOURED"), f"""
+        SELECT b.pu_id, b.branch_id, b.smb_id::text AS smb_id, NULL::bigint AS items_needing_pps,
+               sum(x.registered)::bigint AS registered, sum(x.mismatches)::bigint AS mismatches,
+               sum(x.stops)::bigint AS stop_instructions, NULL::bigint AS stops_honoured
+          FROM (SELECT p.account_hash, 1 AS registered, 0 AS mismatches, 0 AS stops
+                  FROM cts.pps_vault_entries p WHERE p.bank_id = :bank AND {_day('p.registered_at')}
+                UNION ALL
+                SELECT s.account_hash, 0, 0, 1
+                  FROM cts.stop_payment_instructions s WHERE s.bank_id = :bank AND {_day('s.created_at')}
+                UNION ALL
+                SELECT ci.account_hash, 0, 1, 0
+                  FROM cts.agent_decisions d
+                  JOIN cts.cheque_instruments ci ON ci.bank_id = d.bank_id AND ci.instrument_id = d.instrument_id
+                 WHERE d.bank_id = :bank AND d.pps_verdict LIKE '%MISMATCH%' AND {_day('d.created_at')}) x
+          LEFT JOIN cts.account_vault v ON v.bank_id = :bank AND v.account_hash = x.account_hash
+          LEFT JOIN cts.branches b ON b.bank_id = v.bank_id AND b.branch_ifsc = v.branch_ifsc AND v.branch_ifsc <> ''
+         GROUP BY b.pu_id, b.branch_id, b.smb_id"""),
+    _report("fraud-alteration", "FRAUD_AND_ALTERATION_REVIEW", (MANAGER, FRAUD),
+            ("flagged:FLAGGED", "confirmed_concern:CONFIRMED_CONCERN", "false_alarm:FALSE_ALARM", "open:OPEN"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, count(DISTINCT ci.instrument_id) AS flagged,
+               NULL::bigint AS confirmed_concern, NULL::bigint AS false_alarm,
+               count(DISTINCT ci.instrument_id) FILTER (WHERE ci.filed_at IS NULL) AS open
+          FROM cts.cheque_instruments ci
+          JOIN cts.agent_decisions d ON d.bank_id = ci.bank_id AND d.instrument_id = ci.instrument_id
+         WHERE ci.bank_id = :bank AND {_day('ci.received_at')}
+           AND (d.alteration_detected OR d.fraud_score >= :fraud_threshold)
+         GROUP BY 1, 2, 3"""),
+    _report("recon-exceptions", "RECONCILIATION_EXCEPTIONS", (MANAGER,),
+            ("instrument:INSTRUMENT", "exception:EXCEPTION", "age_days:AGE_DAYS", "status:STATUS"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
+               COALESCE(ci.ngch_instrument_ref, r.cheque_number::text) AS instrument, r.return_reason_code AS exception,
+               (current_date - r.created_at::date) AS age_days, r.status
+          FROM cts.return_items r
+          LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = r.bank_id
+               AND ci.instrument_id = COALESCE(r.inward_item_id, r.outward_item_id)
+         WHERE r.bank_id = :bank AND {_day('r.created_at')}"""),
+    _report("custody", "ORIGINAL_INSTRUMENT_CUSTODY", (MANAGER, BRANCH),
+            ("held_at_branch:HELD_AT_BRANCH", "in_transit:IN_TRANSIT", "received_centrally:RECEIVED_CENTRALLY",
+             "late_handovers:LATE_HANDOVERS", "missing:MISSING"), f"""
+        SELECT NULL::text AS pu_id, e.branch_id, NULL::text AS smb_id,
+               count(*) FILTER (WHERE c.status IS NULL) AS held_at_branch,
+               count(*) FILTER (WHERE c.status = 'IN_TRANSIT') AS in_transit,
+               count(*) FILTER (WHERE c.status = 'STORED') AS received_centrally,
+               count(*) FILTER (WHERE c.status IS NULL AND e.scanned_at < now() - make_interval(days => :hold_days)) AS late_handovers,
+               count(*) FILTER (WHERE c.status = 'MISSING') AS missing
+          FROM cts.outward_scan_events e
+          LEFT JOIN cts.instrument_custody c ON c.bank_id = e.bank_id AND c.instrument_id = e.instrument_id
+         WHERE e.bank_id = :bank AND e.outcome = 'ACCEPTED' AND e.instrument_id IS NOT NULL AND {_day('e.scanned_at')}
+         GROUP BY e.branch_id"""),
+    _report("access-config", "ACCESS_AND_CONFIGURATION_CHANGES", (IT_ADMIN, COMPLIANCE, EXAMINER),
+            ("changed_by:USER", "change:CHANGE", "maker:MAKER", "checker:CHECKER"), f"""
+        SELECT NULL::text AS pu_id, NULL::text AS branch_id, NULL::text AS smb_id,
+               p.submitted_by AS changed_by, p.config_key || ' (' || p.status || ')' AS change,
+               p.submitted_by AS maker, p.actioned_by AS checker
+          FROM platform.config_pending_changes p
+         WHERE p.bank_id = :bank AND {_day('p.submitted_at')}"""),
+    _report("smb-activity", "SUB_MEMBER_ACTIVITY", (MANAGER,),
+            ("sub_member:SUB_MEMBER", "inward_items:INWARD_ITEMS", "outward_items:OUTWARD_ITEMS", "returns:RETURNS"), f"""
+        SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, ci.sub_member_id AS sub_member,
+               count(*) FILTER (WHERE ci.direction = 'INWARD') AS inward_items,
+               count(*) FILTER (WHERE ci.direction = 'OUTWARD') AS outward_items,
+               count(*) FILTER (WHERE ci.final_decision = 'RETURN') AS returns
+          FROM cts.cheque_instruments ci
+         WHERE ci.bank_id = :bank AND ci.sub_member_id IS NOT NULL AND {_day('ci.received_at')}
+         GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id"""),
+)}
+
+
+def is_sub_member(user: UserContext) -> bool:
+    return user.bank_type == BankType.SMB or user.role in _SMB_ROLES
+
+
+def reports_for(user: UserContext) -> list[Report]:
+    if user.role == Role.RBI_EXAMINER and (user.engagement_expires_at or 0) <= time.time():
+        return []
+    if is_sub_member(user):
+        if user.role not in _SMB_ROLES | {Role.OPS_MANAGER}:
+            return []
+        return [r for r in REPORTS.values() if r.id in _SMB_REPORTS]
+    return [r for r in REPORTS.values() if user.role in r.roles]
+
+
+def clamp_dates(user: UserContext, date_from: dt.date, date_to: dt.date) -> tuple:
+    """An examiner sees only the dates of the engagement; without recorded dates, nothing."""
+    if user.role != Role.RBI_EXAMINER:
+        return date_from, date_to
+    if not (user.engagement_date_from and user.engagement_date_to):
+        return dt.date(1900, 1, 2), dt.date(1900, 1, 1)      # an empty range
+    return (max(date_from, dt.date.fromisoformat(user.engagement_date_from)),
+            min(date_to, dt.date.fromisoformat(user.engagement_date_to)))
+
+
+def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_to: dt.date, settings: Settings,
+                sponsor_bank_id: Optional[str] = None, pu: Optional[str] = None, branch: Optional[str] = None,
+                smb: Optional[str] = None, limit: int = 100, offset: int = 0) -> tuple:
+    smb_user = is_sub_member(user)
+    bank = (sponsor_bank_id or user.bank_id) if smb_user else user.bank_id
+    zone = ZoneInfo(settings.timezone)
+    midnight = dt.time(tzinfo=zone)
+    values: dict[str, Any] = {
+        "bank": bank, "starts": dt.datetime.combine(date_from, midnight),
+        "ends": dt.datetime.combine(date_to + dt.timedelta(days=1), midnight),
+        "near_miss_seconds": settings.near_miss_minutes * 60, "fraud_threshold": settings.fraud_threshold,
+        "hold_days": settings.custody_hold_days, "limit": limit, "offset": offset,
+    }
+    where: list = []
+
+    def restrict(clause: str, name: str, value: Any) -> None:
+        where.append(clause)
+        values[name] = value
+
+    if smb_user:
+        restrict("scoped.smb_id = :own_smb", "own_smb", user.bank_id)
+        smb = None
+    if user.pu_ids and _ANY_PU not in user.pu_ids:
+        restrict("scoped.pu_id = ANY(:scope_pus::text[])", "scope_pus", list(user.pu_ids))
+    if user.branch_ids or user.role == Role.BRANCH_MANAGER:
+        restrict("scoped.branch_id = ANY(:scope_branches::text[])", "scope_branches", list(user.branch_ids))
+    if user.role == Role.OPS_REVIEWER:
+        restrict("scoped.reviewer = :me", "me", user.user_id)
+    if pu:
+        restrict("scoped.pu_id = :f_pu", "f_pu", pu)
+    if branch:
+        restrict("scoped.branch_id = :f_branch", "f_branch", branch)
+    if smb:
+        restrict("scoped.smb_id = :f_smb", "f_smb", smb)
+
+    fields = [f for f, _ in report.columns[2:]]
+    own = ", ".join(f"r.{f}" for f in fields)
+    selected = ", ".join(f"scoped.{f}" for f in fields)
+    sql = (
+        f"SELECT COALESCE(u.pu_name, scoped.pu_id) AS processing_unit, COALESCE(b.branch_name, scoped.branch_id) AS branch, {selected} "
+        # the unit of a row is its own, or else its branch's
+        f"FROM (SELECT COALESCE(r.pu_id, br.pu_id) AS pu_id, r.branch_id, r.smb_id, {own} FROM ({report.sql}) r "
+        "LEFT JOIN cts.branches br ON br.bank_id = :bank AND br.branch_id = r.branch_id) AS scoped "
+        "LEFT JOIN cts.branches b ON b.bank_id = :bank AND b.branch_id = scoped.branch_id "
+        "LEFT JOIN cts.processing_units u ON u.bank_id = :bank AND u.pu_id = scoped.pu_id "
+        + (f"WHERE {' AND '.join(where)} " if where else "")
+        + "ORDER BY 1 NULLS LAST, 2 NULLS LAST, 3 LIMIT :limit OFFSET :offset"
+    )
+    args: list = [bank]
+    numbers: dict = {"bank": 1}
+
+    def number(match: re.Match) -> str:
+        name = match.group(1)
+        if name not in numbers:
+            args.append(values[name])
+            numbers[name] = len(args)
+        return f"${numbers[name]}"
+
+    return re.sub(r"(?<![:\w]):([a-z_]+)", number, sql), args
+
+
+def to_csv(headers: list, rows: list, *, not_recorded: str) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out, quoting=csv.QUOTE_ALL, lineterminator="\n")
+    writer.writerow(headers)
+    for row in rows:
+        cells = [not_recorded if v is None else str(v) for v in row]
+        writer.writerow([f"'{c}" if c.startswith(("=", "+", "-", "@")) else c for c in cells])
+    return out.getvalue()
