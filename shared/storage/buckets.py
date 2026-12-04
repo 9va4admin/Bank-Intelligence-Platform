@@ -22,6 +22,7 @@ REQUIRED_BUCKETS: tuple[str, ...] = (
     "astra-vault-archive", # vault file-drop archive
     "astra-sig-staging",   # CBS signature image staging
     "cts-ocr-corpus",      # OCR feedback corpus
+    "cts-files",           # inward batch files and images
 )
 
 

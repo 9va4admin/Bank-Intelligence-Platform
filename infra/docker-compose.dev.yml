@@ -73,6 +73,8 @@ services:
     environment:
       MINIO_ROOT_USER: astra-dev
       MINIO_ROOT_PASSWORD: astra-dev-secret
+      # Encryption at rest. Local key lives in infra/.env (git-ignored). Losing it makes stored images unreadable.
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:?set MINIO_KMS_SECRET_KEY in infra/.env}
     ports:
       - "19000:9000"
       - "19091:9091"

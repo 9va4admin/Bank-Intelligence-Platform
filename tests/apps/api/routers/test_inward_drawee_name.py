@@ -1,4 +1,4 @@
-"""Inward API: drawee name (from CBS, stored plain by bank-owner decision) attached to queue / decision rows."""
+"""Inward API: drawee name (from CBS, encrypted at rest, decrypted for the reviewer) attached to queue / decision rows."""
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -16,6 +16,31 @@ def _pool(rows):
     acq.__aexit__ = AsyncMock(return_value=False)
     pool.acquire = MagicMock(return_value=acq)
     return pool, conn
+
+
+@pytest.fixture(autouse=True)
+def _key(monkeypatch):
+    from apps.api.routers import cts_inward
+    secret = AsyncMock(return_value="k1")
+    monkeypatch.setattr(cts_inward.config_service, "get_secret", secret)
+    return secret
+
+
+@pytest.mark.asyncio
+async def test_names_are_decrypted_for_the_screen(_key):
+    pool, conn = _pool([])
+    await _fetch_drawee_names(pool, "kbl", ["IW-1"])
+    sql, *args = conn.fetch.await_args.args
+    assert "pgp_sym_decrypt(drawee_name_enc, $3)" in sql and args[2] == "k1"
+    _key.assert_awaited_with("banks.kbl.pii_enc_key")
+
+
+@pytest.mark.asyncio
+async def test_no_key_shows_no_names_and_does_not_query(_key):
+    _key.side_effect = RuntimeError("vault down")
+    pool, conn = _pool([])
+    assert await _fetch_drawee_names(pool, "kbl", ["IW-1"]) == {}
+    conn.fetch.assert_not_awaited()
 
 
 @pytest.mark.asyncio

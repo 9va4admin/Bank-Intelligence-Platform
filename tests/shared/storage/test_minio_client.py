@@ -172,3 +172,32 @@ class TestPresignedUrl:
 
         args = mock_client.presigned_get_object.call_args.args
         assert args[2] == timedelta(seconds=600)
+
+
+class TestBucketEncryption:
+    """Cheque images must be encrypted at rest: every bucket gets default server-side encryption."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("exists", [True, False])
+    async def test_default_encryption_set_on_new_and_existing_buckets(self, exists):
+        client = MagicMock()
+        client.bucket_exists = MagicMock(return_value=exists)
+        await _make_store(client).ensure_bucket("cts-images")
+        bucket, cfg = client.set_bucket_encryption.call_args.args
+        assert bucket == "cts-images" and cfg.rule.sse_algorithm == "AES256"
+
+    @pytest.mark.asyncio
+    async def test_kms_key_used_when_configured(self):
+        client = MagicMock()
+        store = _make_store(client)
+        store._kms_key_id = "astra-kbl-minio"
+        await store.ensure_bucket("cts-images")
+        cfg = client.set_bucket_encryption.call_args.args[1]
+        assert cfg.rule.sse_algorithm == "aws:kms" and cfg.rule.kms_master_key_id == "astra-kbl-minio"
+
+    @pytest.mark.asyncio
+    async def test_failure_to_encrypt_is_not_swallowed(self):
+        client = MagicMock()
+        client.set_bucket_encryption = MagicMock(side_effect=RuntimeError("no KMS"))
+        with pytest.raises(RuntimeError):
+            await _make_store(client).ensure_bucket("cts-images")

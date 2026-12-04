@@ -88,7 +88,7 @@ async def parse_and_validate_smb_push(
             import pathlib
 
             from shared.config.config_service import config_service
-            pepper = config_service.get_secret(f"banks.{inp.bank_id}.pii_hash_pepper")
+            pepper = await config_service.get_secret(f"banks.{inp.bank_id}.pii_hash_pepper")
 
             path = pathlib.Path(inp.file_path)
             if not path.exists():

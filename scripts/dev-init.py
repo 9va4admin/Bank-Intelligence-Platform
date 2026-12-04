@@ -55,6 +55,16 @@ def write_keypair(priv_pem: str, pub_pem: str):
     print("  [OK] Keys written to secrets/session.priv.pem + session.pub.pem")
 
 
+def pii_enc_key() -> str:
+    """Column encryption key for local use. Kept in secrets/ (git-ignored): a new one would make stored names unreadable."""
+    import secrets as _secrets
+    path = ENV_PS1.parent.parent / "secrets" / "pii_enc.key"
+    if not path.exists():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(_secrets.token_urlsafe(32), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip()
+
+
 # ── 2. Env files ─────────────────────────────────────────────────────────────
 
 def write_env_ps1(bank_id: str):
@@ -117,6 +127,7 @@ $env:ASTRA_SECRET_IMMUDB_PASSWORD = "immudb"
 # signature/PPS/account vaults never initialised (worker_activities.*_vault_skipped_no_pepper)
 # on every real run using this script.
 $env:ASTRA_SECRET_PII_HASH_PEPPER = "{pepper}"
+$env:ASTRA_SECRET_BANKS_{bank_id.upper()}_PII_ENC_KEY = "{pii_enc_key()}"
 
 # NGCH — pilot placeholder (no live NGCH filing in POC)
 $env:ASTRA_SECRET_NGCH_API_KEY         = "pilot-placeholder"
@@ -176,6 +187,7 @@ export ASTRA_SECRET_TEMPORAL_HOST="localhost:17233"
 export ASTRA_SECRET_IMMUDB_USERNAME="immudb"
 export ASTRA_SECRET_IMMUDB_PASSWORD="immudb"
 export ASTRA_SECRET_PII_HASH_PEPPER="{pepper}"
+export ASTRA_SECRET_BANKS_{bank_id.upper()}_PII_ENC_KEY="{pii_enc_key()}"
 export ASTRA_SECRET_NGCH_API_KEY="pilot-placeholder"
 export ASTRA_SECRET_NGCH_SFTP_PRIVATE_KEY=""
 export ASTRA_SECRET_CBS_FINACLE_PASSWORD=""

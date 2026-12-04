@@ -134,7 +134,7 @@ for cross-validation — never derive it from `micr_line`.
 
 ### 2.10 Inward Drawee Name — From CBS Account Lookup, Stored Plain (2026-10-13)
 
-**Decision (bank owner):** the inward reviewer's **Drawee Name** comes from the bank's own account record
+**Superseded in part by §2.13: the name is now encrypted at rest.** **Decision (bank owner):** the inward reviewer's **Drawee Name** comes from the bank's own account record
 (CBS `get_account_info(account_number).holder_name`), never from OCR of the cheque face. It is stored as
 **plain text** in `cts.inward_drawee_name` (migration `20261013_030`) — an explicit, narrow exemption from the
 column-encryption/masking rules in `pii-data-protection.md`, for this one field only; account numbers stay
@@ -143,6 +143,14 @@ before OCR so even an OCR-low-confidence review has the name; the name is delibe
 activity result (Temporal history). A failed lookup degrades to "no name" and never changes the decision.
 Surfaced as `drawee_name` on the inward queue and decision-log API rows and in the review UI. Outward Payee
 Name (front OCR + back endorsement + deposit-slip account → vault) is separate and not yet built.
+
+### 2.13 Encryption at Rest (2026-12-04, bank owner) - replaces the plain-text exemption in §2.10
+
+Cheque images and account holder names are encrypted at rest and decrypted only for display to authorised users. Images: `MinioObjectStore.ensure_bucket`
+sets default bucket encryption (SSE-KMS if platform `minio.kms_key_id`, else SSE-S3). Names: `cts.inward_drawee_name` / `cts.outward_payee_name` `*_enc`
+columns via `pgp_sym_encrypt`, key `banks.{bank_id}.pii_enc_key`; without a key nothing is stored. Data stored earlier: `scripts/encrypt_at_rest.py`.
+Open: production MinIO KMS wiring, uploads are not refused if a bucket could not be encrypted, account numbers/names in Temporal history, Kafka and Redis,
+disk encryption, dropping the old plain-text columns.
 
 ### 2.12 No Zone Concept - Branch Maps to a Processing Unit (2026-10-29, bank owner)
 

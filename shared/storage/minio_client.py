@@ -7,9 +7,10 @@ already established in modules/cts/dem/sftp_client.py for paramiko (Phase 4,
 same session): a sync-only SDK wrapped at the boundary, never blocking the
 event loop.
 
-SSE-KMS (Vault Transit) is a bucket-level MinIO server default per
-.claude/rules/pii-data-protection.md, provisioned at Helm/infra deploy time —
-not something this client sets per upload call.
+Encryption at rest: ensure_bucket sets default server-side encryption on every bucket, so every
+upload path (SDK calls and presigned PUT) is encrypted by MinIO and decrypted transparently on read.
+With a KMS key id the bucket uses SSE-KMS; without one, SSE-S3 (MinIO's own KMS key). Either way the
+MinIO server needs a KMS configured, and ensure_bucket raises if it cannot encrypt.
 """
 from __future__ import annotations
 
@@ -24,9 +25,13 @@ log = structlog.get_logger()
 
 
 class MinioObjectStore:
-    def __init__(self, endpoint: str, access_key: str, secret_key: str, secure: bool = True) -> None:
+    _kms_key_id: str | None = None
+
+    def __init__(self, endpoint: str, access_key: str, secret_key: str, secure: bool = True,
+                 kms_key_id: str | None = None) -> None:
         from minio import Minio
         self._client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure)
+        self._kms_key_id = kms_key_id
 
     async def ensure_bucket(self, bucket_name: str, *, object_lock: bool = False) -> None:
         """
@@ -38,6 +43,13 @@ class MinioObjectStore:
         if not exists:
             await asyncio.to_thread(self._client.make_bucket, bucket_name, object_lock=object_lock)
             log.info("minio.bucket_created", bucket=bucket_name, object_lock=object_lock)
+        await self._ensure_encryption(bucket_name)
+
+    async def _ensure_encryption(self, bucket_name: str) -> None:
+        from minio.sseconfig import Rule, SSEConfig
+        rule = (Rule.new_sse_kms_rule(kms_master_key_id=self._kms_key_id) if self._kms_key_id
+                else Rule.new_sse_s3_rule())
+        await asyncio.to_thread(self._client.set_bucket_encryption, bucket_name, SSEConfig(rule))
 
     async def upload_bytes(
         self,

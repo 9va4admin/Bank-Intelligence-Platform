@@ -46,7 +46,7 @@ class TestRecordDraweeName:
     @pytest.mark.asyncio
     async def test_name_is_stored_and_result_does_not_carry_it(self):
         conn = _conn()
-        res = await record_drawee_name(_INP, cbs_connector=_cbs("JAGADISH.V"), db_conn=conn)
+        res = await record_drawee_name(_INP, cbs_connector=_cbs("JAGADISH.V"), db_conn=conn, pii_key="k1")
         assert res.stored is True
         assert "JAGADISH" not in repr(res)          # stays out of Temporal history
         assert "JAGADISH.V" in conn.execute.await_args.args
@@ -54,13 +54,13 @@ class TestRecordDraweeName:
     @pytest.mark.asyncio
     async def test_raw_account_number_is_never_written(self):
         conn = _conn()
-        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn)
+        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, pii_key="k1")
         assert "7001000024" not in conn.execute.await_args.args
 
     @pytest.mark.asyncio
     async def test_no_holder_name_in_cbs_stores_nothing(self):
         conn = _conn()
-        res = await record_drawee_name(_INP, cbs_connector=_cbs(None), db_conn=conn)
+        res = await record_drawee_name(_INP, cbs_connector=_cbs(None), db_conn=conn, pii_key="k1")
         assert res.stored is False and res.reason == "NO_NAME"
         conn.execute.assert_not_awaited()
 
@@ -71,25 +71,25 @@ class TestRecordDraweeName:
         (RuntimeError("boom"), "CBS_UNAVAILABLE"),
     ])
     async def test_cbs_failure_degrades_never_raises(self, exc, reason):
-        res = await record_drawee_name(_INP, cbs_connector=_cbs(exc=exc), db_conn=_conn())
+        res = await record_drawee_name(_INP, cbs_connector=_cbs(exc=exc), db_conn=_conn(), pii_key="k1")
         assert res.stored is False and res.reason == reason
 
     @pytest.mark.asyncio
     async def test_no_db_connection_degrades(self):
-        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=None)
+        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=None, pii_key="k1")
         assert res.stored is False and res.reason == "DB_UNAVAILABLE"
 
     @pytest.mark.asyncio
     async def test_db_write_failure_degrades(self):
         conn = _conn()
         conn.execute = AsyncMock(side_effect=RuntimeError("db down"))
-        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn)
+        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, pii_key="k1")
         assert res.stored is False and res.reason == "DB_ERROR"
 
     @pytest.mark.asyncio
     async def test_idempotent_upsert_on_retry(self):
         conn = _conn()
-        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn)
+        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, pii_key="k1")
         assert "ON CONFLICT" in conn.execute.await_args.args[0]
 
 
@@ -102,16 +102,34 @@ class TestRecordPayeeName:
         conn = _conn()
         res = await record_payee_name(
             PayeeNameInput(payee_account_number="7002000787", bank_id="kbl", instrument_id="OUT-1"),
-            cbs_connector=_cbs("SRI KRISHNA AGENCY"), db_conn=conn)
+            cbs_connector=_cbs("SRI KRISHNA AGENCY"), db_conn=conn, pii_key="k1")
         assert res.stored is True and "KRISHNA" not in repr(res)
         sql, *args = conn.execute.await_args.args
         assert "cts.outward_payee_name" in sql and "ON CONFLICT" in sql
-        assert args == ["kbl", "OUT-1", "SRI KRISHNA AGENCY"]
+        assert args == ["kbl", "OUT-1", "SRI KRISHNA AGENCY", "k1"]
+        assert "pgp_sym_encrypt($3, $4)" in sql and "payee_name_enc" in sql
 
     @pytest.mark.asyncio
     async def test_payee_lookup_failure_degrades(self):
         from modules.cts.workflows.activities.drawee_name import PayeeNameInput, record_payee_name
         res = await record_payee_name(
             PayeeNameInput(payee_account_number="7002000787", bank_id="kbl", instrument_id="OUT-1"),
-            cbs_connector=_cbs(exc=CBSUnavailableError("down")), db_conn=_conn())
+            cbs_connector=_cbs(exc=CBSUnavailableError("down")), db_conn=_conn(), pii_key="k1")
         assert res.stored is False and res.reason == "CBS_UNAVAILABLE"
+
+
+class TestNamesAreEncryptedAtRest:
+    @pytest.mark.asyncio
+    async def test_drawee_name_written_only_through_pgp_encrypt(self):
+        conn = _conn()
+        await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, pii_key="k1")
+        sql = conn.execute.await_args.args[0]
+        assert "pgp_sym_encrypt($3, $4)" in sql and "drawee_name_enc" in sql
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("key", [None, ""])
+    async def test_without_a_key_nothing_is_stored_never_plain_text(self, key):
+        conn = _conn()
+        res = await record_drawee_name(_INP, cbs_connector=_cbs("X"), db_conn=conn, pii_key=key)
+        assert res.stored is False and res.reason == "KEY_UNAVAILABLE"
+        conn.execute.assert_not_awaited()

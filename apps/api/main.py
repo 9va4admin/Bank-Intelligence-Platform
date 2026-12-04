@@ -182,8 +182,8 @@ async def lifespan(app: FastAPI):
     # --- MinIO object store ---
     # Cheque images (front/rear TIFFs) and CCTV clips are stored in MinIO.
     # The API uses this client to generate presigned download URLs for the
-    # human review UI. SSE-KMS encryption is enforced at the bucket level (Helm
-    # non-overridable). Degrades gracefully — image preview unavailable, all other
+    # human review UI. ensure_required_buckets below sets default server-side
+    # encryption on every bucket. Degrades gracefully — image preview unavailable, all other
     # routes unaffected.
     try:
         from shared.storage.minio_client import MinioObjectStore
@@ -191,11 +191,16 @@ async def lifespan(app: FastAPI):
         minio_access_key = await config_service.get_secret("minio.access_key")
         minio_secret_key = await config_service.get_secret("minio.secret_key")
         minio_secure = config_service.get_platform("minio.secure") in ("true", "True", "1", True)
+        try:
+            minio_kms_key_id = config_service.get_platform("minio.kms_key_id") or None
+        except Exception:
+            minio_kms_key_id = None   # no named key: buckets use SSE-S3
         app.state.minio_store = MinioObjectStore(
             endpoint=minio_endpoint,
             access_key=minio_access_key,
             secret_key=minio_secret_key,
             secure=minio_secure,
+            kms_key_id=minio_kms_key_id,
         )
         log.info("api_gateway.minio_store_ready", endpoint=minio_endpoint)
         from shared.storage.buckets import ensure_required_buckets

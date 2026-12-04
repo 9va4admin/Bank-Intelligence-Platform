@@ -9,7 +9,7 @@ from shared.storage.buckets import REQUIRED_BUCKETS, ensure_required_buckets
 
 def test_registry_contains_every_bucket_the_code_references():
     for name in ("cts-images", "cts-cheques", "astra-cts", "astra-cts-reports", "astra-vault-errors",
-                 "astra-vault-drops", "astra-vault-archive", "astra-sig-staging", "cts-ocr-corpus"):
+                 "astra-vault-drops", "astra-vault-archive", "astra-sig-staging", "cts-ocr-corpus", "cts-files"):
         assert name in REQUIRED_BUCKETS, name
 
 

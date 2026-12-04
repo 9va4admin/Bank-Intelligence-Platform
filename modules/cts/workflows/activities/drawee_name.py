@@ -2,8 +2,9 @@
 record_drawee_name — inward Drawee Name from the account-number lookup in CBS.
 
 The drawee name shown to an inward reviewer must come from the bank's own account record,
-never from OCR of the cheque face. Decision (2026-10-13, bank owner): the name is stored as
-plain text (exempt from column encryption/masking) in cts.inward_drawee_name.
+never from OCR of the cheque face. Decision (2026-12-04, bank owner, replaces 2026-10-13): the name is
+encrypted at rest (pgp_sym_encrypt, key from Vault) and decrypted only when shown on screen.
+Without the key nothing is stored - never plain text.
 
 It is deliberately NOT returned in the activity result: workflow history is not a place for
 customer names. A failed lookup degrades to "no name" and never changes the cheque decision.
@@ -37,19 +38,19 @@ class DraweeNameResult(BaseModel):
 
 
 _PAYEE_SQL = """
-INSERT INTO cts.outward_payee_name (bank_id, instrument_id, payee_name)
-VALUES ($1, $2, $3)
-ON CONFLICT (bank_id, instrument_id) DO UPDATE SET payee_name = EXCLUDED.payee_name
+INSERT INTO cts.outward_payee_name (bank_id, instrument_id, payee_name_enc)
+VALUES ($1, $2, pgp_sym_encrypt($3, $4))
+ON CONFLICT (bank_id, instrument_id) DO UPDATE SET payee_name_enc = EXCLUDED.payee_name_enc, payee_name = NULL
 """.strip()
 
 _SQL = """
-INSERT INTO cts.inward_drawee_name (bank_id, instrument_id, drawee_name)
-VALUES ($1, $2, $3)
-ON CONFLICT (bank_id, instrument_id) DO UPDATE SET drawee_name = EXCLUDED.drawee_name
+INSERT INTO cts.inward_drawee_name (bank_id, instrument_id, drawee_name_enc)
+VALUES ($1, $2, pgp_sym_encrypt($3, $4))
+ON CONFLICT (bank_id, instrument_id) DO UPDATE SET drawee_name_enc = EXCLUDED.drawee_name_enc, drawee_name = NULL
 """.strip()
 
 
-async def _lookup_and_store(account_number, bank_id, instrument_id, cbs_connector, db_conn, sql, key, span_name) -> DraweeNameResult:
+async def _lookup_and_store(account_number, bank_id, instrument_id, cbs_connector, db_conn, sql, key, span_name, pii_key) -> DraweeNameResult:
     with tracer.start_as_current_span(span_name) as span:
         span.set_attribute("bank_id", bank_id)
         span.set_attribute("instrument_id", instrument_id)
@@ -66,17 +67,20 @@ async def _lookup_and_store(account_number, bank_id, instrument_id, cbs_connecto
             return DraweeNameResult(stored=False, reason="NO_NAME")
         if db_conn is None:
             return DraweeNameResult(stored=False, reason="DB_UNAVAILABLE")
+        if not pii_key:
+            log.warning("holder_name.key_unavailable", bank_id=bank_id, instrument_id=instrument_id)
+            return DraweeNameResult(stored=False, reason="KEY_UNAVAILABLE")
         try:
-            await db_conn.execute(sql, bank_id, key, name)
+            await db_conn.execute(sql, bank_id, key, name, pii_key)
         except Exception as exc:
             log.warning("holder_name.db_error", bank_id=bank_id, instrument_id=instrument_id, error=str(exc))
             return DraweeNameResult(stored=False, reason="DB_ERROR")
         return DraweeNameResult(stored=True)
 
 
-async def record_drawee_name(inp: DraweeNameInput, cbs_connector: Any, db_conn: Any = None) -> DraweeNameResult:
+async def record_drawee_name(inp: DraweeNameInput, cbs_connector: Any, db_conn: Any = None, pii_key: Optional[str] = None) -> DraweeNameResult:
     return await _lookup_and_store(inp.account_number, inp.bank_id, inp.instrument_id, cbs_connector, db_conn,
-                                   _SQL, to_instrument_uuid(inp.bank_id, inp.instrument_id), "activity.record_drawee_name")
+                                   _SQL, to_instrument_uuid(inp.bank_id, inp.instrument_id), "activity.record_drawee_name", pii_key)
 
 
 class PayeeNameInput(BaseModel):
@@ -86,8 +90,8 @@ class PayeeNameInput(BaseModel):
     instrument_id: str
 
 
-async def record_payee_name(inp: PayeeNameInput, cbs_connector: Any, db_conn: Any = None) -> DraweeNameResult:
-    """Outward Payee Name: holder of the payee (deposit-slip) account per CBS. Same plain-text
-    decision and degradation rules as the inward drawee name; keyed by the text instrument_id."""
+async def record_payee_name(inp: PayeeNameInput, cbs_connector: Any, db_conn: Any = None, pii_key: Optional[str] = None) -> DraweeNameResult:
+    """Outward Payee Name: holder of the payee (deposit-slip) account per CBS. Same encryption
+    and degradation rules as the inward drawee name; keyed by the text instrument_id."""
     return await _lookup_and_store(inp.payee_account_number, inp.bank_id, inp.instrument_id, cbs_connector, db_conn,
-                                   _PAYEE_SQL, inp.instrument_id, "activity.record_payee_name")
+                                   _PAYEE_SQL, inp.instrument_id, "activity.record_payee_name", pii_key)

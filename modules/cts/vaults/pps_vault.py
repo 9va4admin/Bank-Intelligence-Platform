@@ -258,7 +258,7 @@ class PPSVault:
 
                     # Encrypt payee name with pgcrypto — key from Vault
                     from shared.config.config_service import config_service as _cs
-                    pii_key = _cs.get_secret(f"banks.{self._bank_id}.pii_enc_key")
+                    pii_key = await _cs.get_secret(f"banks.{self._bank_id}.pii_enc_key")
                     payee_bytes = await encrypt_pii(payee or "", pii_key, conn) if payee else None
 
                     await conn.execute(

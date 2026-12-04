@@ -212,10 +212,11 @@ class BoundCTSActivities:
         from modules.cts.workflows.activities.drawee_name import DraweeNameInput, record_drawee_name as _real
         if isinstance(inp, dict):
             inp = DraweeNameInput(**inp)
+        pii_key = await _get_pii_enc_key(self._config_service, inp.bank_id)
         if self._db_pool is None:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, pii_key=pii_key)
         async with self._db_pool.acquire() as conn:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, pii_key=pii_key)
 
     @activity.defn(name="classify_bucket")
     async def classify_bucket(self, inp):
@@ -249,10 +250,11 @@ class BoundCTSActivities:
         from modules.cts.workflows.activities.drawee_name import PayeeNameInput, record_payee_name as _real
         if isinstance(inp, dict):
             inp = PayeeNameInput(**inp)
+        pii_key = await _get_pii_enc_key(self._config_service, inp.bank_id)
         if self._db_pool is None:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=None, pii_key=pii_key)
         async with self._db_pool.acquire() as conn:
-            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn)
+            return await _real(inp, cbs_connector=self._cbs_connector, db_conn=conn, pii_key=pii_key)
 
     @activity.defn(name="load_signatures_from_cbs")
     async def load_signatures_from_cbs(self, bank_id: str):
@@ -1197,6 +1199,15 @@ async def _build_vision_vllm_client(config_service: Any) -> Any:
         return None
 
 
+async def _get_pii_enc_key(config_service: Any, bank_id: str) -> str | None:
+    """Column encryption key for names. None when unavailable: the caller then stores nothing."""
+    try:
+        return await config_service.get_secret(f"banks.{bank_id}.pii_enc_key")
+    except Exception as exc:
+        log.warning("worker_activities.pii_enc_key_unavailable", error=str(exc))
+        return None
+
+
 async def _get_pii_pepper(config_service: Any, bank_id: str) -> str:
     try:
         return await config_service.get_secret("pii_hash_pepper")
@@ -1324,6 +1335,13 @@ async def _build_bloom_client(redis_client: Any, bank_id: str, config_service: A
         return None
 
 
+def _platform_or_none(config_service: Any, key: str) -> Any:
+    try:
+        return config_service.get_platform(key) or None
+    except Exception:
+        return None
+
+
 async def _build_minio_client(config_service: Any) -> Any:
     """MinIO client for corpus accumulation (OCR feedback loop)."""
     try:
@@ -1341,6 +1359,7 @@ async def _build_minio_client(config_service: Any) -> Any:
             access_key=access_key,
             secret_key=secret_key,
             secure=secure,
+            kms_key_id=_platform_or_none(config_service, "minio.kms_key_id"),
         )
         log.info("worker_activities.minio_client_ready", secure=secure)
         from shared.storage.image_fetch import configure_default_store

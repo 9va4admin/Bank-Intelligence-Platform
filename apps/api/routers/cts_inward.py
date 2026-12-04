@@ -353,11 +353,13 @@ async def _fetch_drawee_names(db_pool, bank_id: str, instrument_ids: list[str]) 
 
     by_uuid = {_as_uuid(i): i for i in instrument_ids}
     try:
+        pii_key = await config_service.get_secret(f"banks.{bank_id}.pii_enc_key")
         async with db_pool.acquire() as conn:
             rows = await conn.fetch(
-                "SELECT instrument_id, drawee_name FROM cts.inward_drawee_name "
+                "SELECT instrument_id, COALESCE(pgp_sym_decrypt(drawee_name_enc, $3), drawee_name) AS drawee_name "
+                "FROM cts.inward_drawee_name "
                 "WHERE bank_id = $1 AND instrument_id = ANY($2::uuid[]) LIMIT 500",
-                bank_id, list(by_uuid),
+                bank_id, list(by_uuid), pii_key,
             )
     except Exception as exc:
         log.warning("cts.drawee_names_fetch_error", bank_id=bank_id, error=str(exc))
