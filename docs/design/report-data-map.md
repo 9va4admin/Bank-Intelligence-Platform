@@ -39,6 +39,6 @@ Status after the recording fixes. They apply to cheques processed from now on.
 ## Built
 
 Report service: `modules/cts/report_service.py`, `apps/api/routers/cts_reports.py` (`/v1/cts/reports`). Downloads are
-audited (`CTS_REPORT_EXPORTED`, notifies nobody). The web screens still show sample data.
+audited (`CTS_REPORT_EXPORTED`, notifies nobody). The web screens read this service; no sample data remains.
 RBI examiners see no reports until sign-in passes their engagement dates through.
-The table above describes the position before the fixes.
+The "Missing or unconfirmed" column above describes the position before the fixes.
