@@ -21,6 +21,7 @@ import structlog
 from pydantic import BaseModel, ConfigDict
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError
 
 with workflow.unsafe.imports_passed_through():
     from shared.storage.image_fetch import image_ref
@@ -162,6 +163,21 @@ class InwardBatchIngestionWorkflow:
 
         items = parse_result.items  # list of dicts (serialised ParsedBatchItem)
 
+        # The bank's thresholds and switches (maker-checker, buckets...) travel with each cheque. If they cannot be
+        # read the cheques are still processed on the defaults: the deadline does not wait.
+        cts_config: dict = {}
+        if workflow.patched("inward-batch-bank-config"):
+            try:
+                cts_config = await workflow.execute_activity(
+                    "load_cheque_workflow_config",
+                    args=[inp.bank_id],
+                    start_to_close_timeout=timedelta(seconds=15),
+                    retry_policy=_DB_RETRY,
+                )
+            except ActivityError as exc:
+                log.warning("inward_batch.bank_config_unavailable", batch_id=inp.batch_id, bank_id=inp.bank_id,
+                            error=str(exc))
+
         # ── Step 2: upload images in parallel ────────────────────────────────
         upload_handles = []
         for item_dict in items:
@@ -263,6 +279,7 @@ class InwardBatchIngestionWorkflow:
                     presented_payee="",    # Vision LLM extracts this inside the workflow
                     iet_deadline=item_dict["iet_deadline"],   # from PXF — IET watchdog uses this
                     ngch_ifsc=item_dict["drawee_ifsc"],
+                    cts_config=cts_config,
                 )],
                 id=f"cts-{inp.bank_id}-{insert_result.instrument_id}",
                 parent_close_policy=workflow.ParentClosePolicy.ABANDON,

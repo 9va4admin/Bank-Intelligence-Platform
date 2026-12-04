@@ -750,6 +750,10 @@ class BoundCTSActivities:
     # Inward batch ingestion (InwardBatchIngestionWorkflow)
     # ------------------------------------------------------------------
 
+    @activity.defn(name="load_cheque_workflow_config")
+    async def load_cheque_workflow_config(self, bank_id: str) -> dict:
+        return await self._config_service.get_workflow_thresholds(bank_id)
+
     @activity.defn(name="parse_inward_batch")
     async def parse_inward_batch(self, inp: ParseInwardBatchInput):
         return await _parse_inward_batch(inp, minio_client=self._minio_client)
@@ -871,6 +875,7 @@ class BoundCTSActivities:
             self.notify_representation_pending,
             self.re_submit_to_ngch_for_representation,
             # Inward batch ingestion
+            self.load_cheque_workflow_config,
             self.parse_inward_batch,
             self.upload_instrument_images,
             self.insert_inward_instrument,
