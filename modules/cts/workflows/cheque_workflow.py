@@ -183,6 +183,13 @@ def _review_memo(inp, instrument_category: str) -> dict:
     return memo
 
 
+def _recorded_cheque_date(ocr_result):
+    """The date to keep on the record: none if the reading of it is not trusted (reports then say so)."""
+    if "date" in (ocr_result.low_confidence_fields or []):
+        return None
+    return _parse_cheque_date(ocr_result.date)
+
+
 @workflow.defn
 class ChequeProcessingWorkflow:
     def __init__(self) -> None:
@@ -813,7 +820,7 @@ class ChequeProcessingWorkflow:
         _indic_ks_active = ocr_result.indic_ocr_kill_switch_active
         _instrument_category = ocr_result.instrument_category
         _micr_line = ocr_result.micr_line or ""
-        _ocr_cheque_date = _parse_cheque_date(ocr_result.date)
+        _ocr_cheque_date = _recorded_cheque_date(ocr_result)
         _ocr_amount_figures = _parse_amount_figures(ocr_result.amount_figures)
         _ocr_amount_words = ocr_result.amount_words
         _ocr_ifsc = ocr_result.ifsc_code
