@@ -58292,3 +58292,619 @@ UI_ALERTING_RK_DOWNLOAD:
   variables: []
   en: "Download report"
   hi: ""
+
+UI_RPT_SAMPLE_NOTICE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sample data for demonstration. These are not figures from your bank."
+  hi: ""
+
+UI_RPT_BRANCH:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Branch"
+  hi: ""
+
+UI_RPT_PU:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Processing unit"
+  hi: ""
+
+UI_RPT_ALL:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "All"
+  hi: ""
+
+UI_RPT_DATE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Business date"
+  hi: ""
+
+UI_RPT_DOWNLOAD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Download CSV"
+  hi: ""
+
+UI_RPT_NOT_FOUND:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "This report does not exist."
+  hi: ""
+
+UI_RPT_NO_ROWS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "No rows for this selection."
+  hi: ""
+
+UI_RPT_MENU:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Report Library"
+  hi: ""
+
+UI_RPT_COL_PROCESSING_UNIT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Processing unit"
+  hi: ""
+
+UI_RPT_COL_BRANCH:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Branch"
+  hi: ""
+
+UI_RPT_COL_INWARD_ITEMS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Inward items"
+  hi: ""
+
+UI_RPT_COL_AUTO_CONFIRMED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Auto confirmed"
+  hi: ""
+
+UI_RPT_COL_AUTO_RETURNED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Auto returned"
+  hi: ""
+
+UI_RPT_COL_HUMAN_REVIEW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Human review"
+  hi: ""
+
+UI_RPT_COL_OUTWARD_ITEMS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Outward items"
+  hi: ""
+
+UI_RPT_COL_PENDING:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Pending"
+  hi: ""
+
+UI_RPT_T_DAILY_CLEARING_SUMMARY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Daily Clearing Summary"
+  hi: ""
+
+UI_RPT_D_DAILY_CLEARING_SUMMARY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Inward and outward volume and outcomes for the day."
+  hi: ""
+
+UI_RPT_COL_ITEMS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Items"
+  hi: ""
+
+UI_RPT_COL_WITHIN_DEADLINE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Within deadline"
+  hi: ""
+
+UI_RPT_COL_NEAR_MISSES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Near misses"
+  hi: ""
+
+UI_RPT_COL_BREACHES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Breaches"
+  hi: ""
+
+UI_RPT_COL_MEDIAN_DECISION_S:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Median decision (s)"
+  hi: ""
+
+UI_RPT_T_IET_COMPLIANCE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "IET Compliance"
+  hi: ""
+
+UI_RPT_D_IET_COMPLIANCE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Decision time against the clearing deadline."
+  hi: ""
+
+UI_RPT_COL_REASON:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reason"
+  hi: ""
+
+UI_RPT_COL_VALUE_BAND:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Value band"
+  hi: ""
+
+UI_RPT_COL_CUSTOMER_FAULT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Customer fault"
+  hi: ""
+
+UI_RPT_T_RETURN_REASON_ANALYSIS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Return Reason Analysis"
+  hi: ""
+
+UI_RPT_D_RETURN_REASON_ANALYSIS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Returned items by reason."
+  hi: ""
+
+UI_RPT_COL_REVIEWER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reviewer"
+  hi: ""
+
+UI_RPT_COL_AVERAGE_WAIT_MIN:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Average wait (min)"
+  hi: ""
+
+UI_RPT_COL_AVERAGE_HANDLING_S:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Average handling (s)"
+  hi: ""
+
+UI_RPT_COL_OVERRIDES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Overrides"
+  hi: ""
+
+UI_RPT_T_HUMAN_REVIEW_PRODUCTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Human Review Productivity"
+  hi: ""
+
+UI_RPT_D_HUMAN_REVIEW_PRODUCTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reviewer workload and overrides."
+  hi: ""
+
+UI_RPT_COL_INSTRUMENT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Instrument"
+  hi: ""
+
+UI_RPT_COL_MAKER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Maker"
+  hi: ""
+
+UI_RPT_COL_MAKER_DECISION:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Maker decision"
+  hi: ""
+
+UI_RPT_COL_CHECKER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Checker"
+  hi: ""
+
+UI_RPT_COL_CHECKER_DECISION:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Checker decision"
+  hi: ""
+
+UI_RPT_T_MAKER_CHECKER_REGISTER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Maker-Checker Register"
+  hi: ""
+
+UI_RPT_D_MAKER_CHECKER_REGISTER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Who made each decision, who checked it and what changed."
+  hi: ""
+
+UI_RPT_COL_ACCOUNT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Account"
+  hi: ""
+
+UI_RPT_COL_DECISION:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Decision"
+  hi: ""
+
+UI_RPT_COL_DECIDED_BY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Decided by"
+  hi: ""
+
+UI_RPT_T_HIGH_VALUE_CHEQUE_REGISTER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "High-Value Cheque Register"
+  hi: ""
+
+UI_RPT_D_HIGH_VALUE_CHEQUE_REGISTER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Items above the bank limit and how they were decided."
+  hi: ""
+
+UI_RPT_COL_SCANNED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Scanned"
+  hi: ""
+
+UI_RPT_COL_IMAGE_REJECTIONS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Image rejections"
+  hi: ""
+
+UI_RPT_COL_MISMATCHES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Mismatches"
+  hi: ""
+
+UI_RPT_COL_CUT_OFF_MISSES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Cut-off misses"
+  hi: ""
+
+UI_RPT_COL_SCORE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Score"
+  hi: ""
+
+UI_RPT_T_BRANCH_AND_PU_SCORECARD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Branch and PU Scorecard"
+  hi: ""
+
+UI_RPT_D_BRANCH_AND_PU_SCORECARD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Quality and timeliness by branch."
+  hi: ""
+
+UI_RPT_COL_ITEMS_NEEDING_PPS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Items needing PPS"
+  hi: ""
+
+UI_RPT_COL_REGISTERED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Registered"
+  hi: ""
+
+UI_RPT_COL_STOP_INSTRUCTIONS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Stop instructions"
+  hi: ""
+
+UI_RPT_COL_STOPS_HONOURED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Stops honoured"
+  hi: ""
+
+UI_RPT_T_POSITIVE_PAY_AND_STOP_PAYMENT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Positive Pay and Stop Payment"
+  hi: ""
+
+UI_RPT_D_POSITIVE_PAY_AND_STOP_PAYMENT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Coverage, mismatches and stops honoured."
+  hi: ""
+
+UI_RPT_COL_FLAGGED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Flagged"
+  hi: ""
+
+UI_RPT_COL_CONFIRMED_CONCERN:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Confirmed concern"
+  hi: ""
+
+UI_RPT_COL_FALSE_ALARM:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "False alarm"
+  hi: ""
+
+UI_RPT_COL_OPEN:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Open"
+  hi: ""
+
+UI_RPT_T_FRAUD_AND_ALTERATION_REVIEW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Fraud and Alteration Review"
+  hi: ""
+
+UI_RPT_D_FRAUD_AND_ALTERATION_REVIEW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Flagged items and what reviewers concluded."
+  hi: ""
+
+UI_RPT_COL_EXCEPTION:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Exception"
+  hi: ""
+
+UI_RPT_COL_AGE_DAYS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Age (days)"
+  hi: ""
+
+UI_RPT_COL_STATUS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Status"
+  hi: ""
+
+UI_RPT_T_RECONCILIATION_EXCEPTIONS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reconciliation Exceptions"
+  hi: ""
+
+UI_RPT_D_RECONCILIATION_EXCEPTIONS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Unmatched items and how long they have been open."
+  hi: ""
+
+UI_RPT_COL_HELD_AT_BRANCH:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Held at branch"
+  hi: ""
+
+UI_RPT_COL_IN_TRANSIT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "In transit"
+  hi: ""
+
+UI_RPT_COL_RECEIVED_CENTRALLY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Received centrally"
+  hi: ""
+
+UI_RPT_COL_LATE_HANDOVERS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Late handovers"
+  hi: ""
+
+UI_RPT_COL_MISSING:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Missing"
+  hi: ""
+
+UI_RPT_T_ORIGINAL_INSTRUMENT_CUSTODY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Original Instrument Custody"
+  hi: ""
+
+UI_RPT_D_ORIGINAL_INSTRUMENT_CUSTODY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Handover and receipt of original cheques."
+  hi: ""
+
+UI_RPT_COL_USER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "User"
+  hi: ""
+
+UI_RPT_COL_CHANGE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Change"
+  hi: ""
+
+UI_RPT_T_ACCESS_AND_CONFIGURATION_CHANGES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Access and Configuration Changes"
+  hi: ""
+
+UI_RPT_D_ACCESS_AND_CONFIGURATION_CHANGES:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Logins, role changes and approved settings changes."
+  hi: ""
+
+UI_RPT_COL_SUB_MEMBER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sub-member"
+  hi: ""
+
+UI_RPT_COL_RETURNS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Returns"
+  hi: ""
+
+UI_RPT_T_SUB_MEMBER_ACTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sub-Member Activity"
+  hi: ""
+
+UI_RPT_D_SUB_MEMBER_ACTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Volumes by sub-member for the sponsor bank."
+  hi: ""

@@ -11,6 +11,7 @@ import PinnedAlerts from './PinnedAlerts'
 import { useInbox } from '../hooks/useInbox'
 import { msg } from '../messages'
 import { msg as uiMsg } from '../messages'
+import { REPORTS } from '../../modules/cts/reports/reportData'
 
 
 // Nav item visibility is controlled by two independent gates:
@@ -142,6 +143,10 @@ const SIDEBAR_MODULES = [
           { to: '/cts/analytics',       label: uiMsg('UI_APPSHELL_ANALYTICS'),          perm: 'cts:view_analytics'  },
           { to: '/cts/compliance',      label: uiMsg('UI_APPSHELL_COMPLIANCE_CERT'),    perm: 'audit:read'          },
         ],
+      },
+      {
+        label: uiMsg('UI_RPT_MENU'),
+        items: REPORTS.map(r => ({ to: `/cts/reports/${r.id}`, label: uiMsg(r.title), perm: 'cts:view_analytics' })),
       },
       {
         label: uiMsg('UI_BRANCHDASHBOARD_BRANCH_PORTAL'),

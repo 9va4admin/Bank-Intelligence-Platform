@@ -13,6 +13,7 @@ import CTSAllocationAdmin from './modules/cts/pages/CTSAllocationAdmin'
 import CTSBucketConfig from './modules/cts/pages/CTSBucketConfig'
 import CTSMCPConfig from './modules/cts/pages/CTSMCPConfig'
 import CTSPresentment from './modules/cts/pages/CTSPresentment'
+import ReportPage from './modules/cts/reports/ReportPage'
 import CTSOutwardQueue from './modules/cts/pages/CTSOutwardQueue'
 import CTSValidationQueue from './modules/cts/pages/CTSValidationQueue'
 import CTSCustody from './modules/cts/pages/CTSCustody'
@@ -142,6 +143,7 @@ export default function App() {
         <Route path="/cts/discrepancy" element={<CTSDiscrepancy />} />
         <Route path="/cts/batches" element={<CTSBatches />} />
         <Route path="/cts/analytics" element={<CTSAnalytics />} />
+        <Route path="/cts/reports/:reportId" element={<ReportPage />} />
         <Route path="/cts/business-model" element={<CTSBusinessModel />} />
         <Route path="/cts/config" element={<CTSConfig />} />
         <Route path="/cts/config/mcp-connections" element={<CTSMCPConfig />} />
