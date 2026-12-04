@@ -31,8 +31,8 @@ _HISTORY = """
 # An item opened twice (the workflow and the queue listener both do) gets one CREATED entry.
 _HISTORY_CREATED = """
     INSERT INTO cts.human_review_history (review_id, bank_id, event, actor, detail)
-    SELECT $1::bigint, $2::text, 'CREATED', 'system', $3::jsonb
-     WHERE NOT EXISTS (SELECT 1 FROM cts.human_review_history WHERE review_id = $1::bigint AND event = 'CREATED')
+    SELECT $1::uuid, $2::text, 'CREATED', 'system', $3::jsonb
+     WHERE NOT EXISTS (SELECT 1 FROM cts.human_review_history WHERE review_id = $1::uuid AND event = 'CREATED')
 """
 _DECIDE = """
     UPDATE cts.human_review_items
