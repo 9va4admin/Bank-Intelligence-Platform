@@ -9,7 +9,7 @@ import structlog
 from pydantic import BaseModel, ConfigDict
 from temporalio import activity
 
-from modules.cts.review_queue import open_item
+from modules.cts.review_queue import close_unreviewed, open_item
 
 log = structlog.get_logger()
 
@@ -45,3 +45,23 @@ async def open_review_item(inp: OpenReviewItemInput, db_pool: Optional[Any] = No
     except Exception as exc:  # noqa: BLE001
         log.warning("open_review_item.failed", bank_id=inp.bank_id, instrument_id=inp.instrument_id, error=str(exc))
         return False
+
+
+class CloseUnreviewedInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    bank_id: str
+    instrument_id: str
+    outcome: str          # TIMEOUT_AUTO_RETURNED | MAKER_AUTO_FILED | SIP_AUTO_FILED
+    decision: str         # what was filed
+    notes: str = ""       # the maker's reason code, when the maker's decision was filed
+
+
+@activity.defn
+async def close_unreviewed_item(inp: CloseUnreviewedInput, db_pool: Optional[Any] = None) -> bool:
+    if db_pool is None:
+        log.warning("close_unreviewed_item.no_pool", bank_id=inp.bank_id, instrument_id=inp.instrument_id)
+        return False
+    async with db_pool.acquire() as conn:   # an error is retried by the workflow
+        return await close_unreviewed(conn, bank_id=inp.bank_id,
+                                      workflow_id=f"cts-humanreview-{inp.bank_id}-{inp.instrument_id}",
+                                      outcome=inp.outcome, decision=inp.decision, notes=inp.notes)

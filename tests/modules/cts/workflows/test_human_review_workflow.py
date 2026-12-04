@@ -779,3 +779,38 @@ class TestMakerCheckerRealWorkflow:
             result = await h.result()
         assert result.outcome == "MAKER_AUTO_FILED" and result.filed_decision == "CONFIRM" and result.checker_id is None
         assert _audit_calls[-1]["event_type"] == "CTS_WF_MAKER_AUTO_FILED"
+
+
+# ── A review nobody finished is closed on the record ─────────────────────────
+_closed_calls: list = []
+
+
+@activity.defn(name="close_unreviewed_item")
+async def _fake_close_unreviewed_item(inp):
+    _closed_calls.append((_dget(inp, "outcome"), _dget(inp, "decision")))
+    return True
+
+
+async def _run_review(env, signal=None):
+    _closed_calls.clear()
+    queue, item = f"tq-{uuid.uuid4()}", f"INST-{uuid.uuid4().hex[:8]}"
+    async with Worker(env.client, task_queue=queue, workflows=[HumanReviewWorkflow],
+                      activities=[_fake_push_to_review_queue, _fake_file_to_ngch, _fake_write_audit,
+                                  _fake_close_unreviewed_item], workflow_runner=UnsandboxedWorkflowRunner()):
+        handle = await env.client.start_workflow(HumanReviewWorkflow.run, _real_input("test-bank", item),
+                                                 id=f"cts-humanreview-test-bank-{item}", task_queue=queue)
+        if signal:
+            await handle.signal(HumanReviewWorkflow.receive_decision, signal)
+        await handle.result()
+
+
+@pytest.mark.asyncio
+async def test_a_review_nobody_decided_is_closed_as_timed_out(temporal_env):
+    await _run_review(temporal_env)
+    assert _closed_calls == [("TIMEOUT_AUTO_RETURNED", "RETURN")]
+
+
+@pytest.mark.asyncio
+async def test_a_decided_review_is_not_closed_by_the_workflow(temporal_env):
+    await _run_review(temporal_env, ReviewDecision(action="CONFIRM", reason="ok", reviewer_id="r", decided_at=time.time()))
+    assert _closed_calls == []

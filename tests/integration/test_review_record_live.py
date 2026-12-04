@@ -61,3 +61,35 @@ async def test_a_maker_checker_review_is_recorded_and_reported():
     finally:
         await tx.rollback()
         await conn.close()
+
+
+@pytest.mark.skipif(not _up(), reason="dev YugabyteDB not reachable")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome,status,decision", [("TIMEOUT_AUTO_RETURNED", "TIMED_OUT", None),
+                                                     ("MAKER_AUTO_FILED", "TIMED_OUT", "RETURN"),
+                                                     ("SIP_AUTO_FILED", "SYSTEM_FILED", None)])
+async def test_an_unfinished_review_is_closed_and_leaves_the_open_queue(outcome, status, decision):
+    import asyncpg
+
+    item = str(uuid.uuid4())
+    workflow = f"cts-humanreview-kbl-{item}"
+    conn = await asyncpg.connect("postgresql://yugabyte:yugabyte@localhost:15433/yugabyte")
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        review_id = await review_queue.open_item(
+            conn, bank_id="kbl", direction="INWARD", instrument_id=item, workflow_id=workflow, parent_workflow_id="p",
+            escalation_reason="r", context_bundle={}, review_deadline_at=dt.datetime.now(dt.timezone.utc))
+        close = dict(bank_id="kbl", workflow_id=workflow, outcome=outcome, decision="RETURN", notes="STOP_PAYMENT")
+        assert await review_queue.close_unreviewed(conn, **close)
+        assert not await review_queue.close_unreviewed(conn, **close)   # already closed
+        row = await conn.fetchrow("SELECT status, reviewer_decision FROM cts.human_review_items WHERE review_id = $1",
+                                  review_id)
+        assert (row["status"], row["reviewer_decision"]) == (status, decision)
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
+def test_return_reasons_say_when_a_review_timed_out():
+    assert "'REVIEW_TIMED_OUT'" in rs.REPORTS["return-reasons"].sql

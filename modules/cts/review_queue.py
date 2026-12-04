@@ -174,3 +174,21 @@ async def assign_by_instrument(conn: Any, *, bank_id: str, direction: str, instr
             return False
         await conn.execute(_HISTORY, row["review_id"], bank_id, "ASSIGNED", reviewer_id, "{}")
     return True
+
+
+async def close_unreviewed(conn: Any, *, bank_id: str, workflow_id: str, outcome: str, decision: str,
+                           notes: str) -> bool:
+    """The review ended without its last person deciding: take it off the open queue and say how it ended.
+    Only a maker's filed decision is kept on the item; a timeout or a system filing is nobody's decision."""
+    status = "SYSTEM_FILED" if outcome == "SIP_AUTO_FILED" else "TIMED_OUT"
+    by_maker = outcome == "MAKER_AUTO_FILED"
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            "UPDATE cts.human_review_items SET status=$3, reviewer_decision=$4, reviewer_notes=$5, updated_at=now() "
+            "WHERE bank_id=$1 AND workflow_id=$2 AND status IN ('PENDING','ASSIGNED','IN_REVIEW') RETURNING review_id",
+            bank_id, workflow_id, status, decision if by_maker else None, notes if by_maker else None)
+        if row is None:
+            return False
+        await conn.execute(_HISTORY, row["review_id"], bank_id, status, "system",
+                           json.dumps({"outcome": outcome, "filed_decision": decision}))
+    return True

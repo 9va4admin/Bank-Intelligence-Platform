@@ -395,6 +395,24 @@ class HumanReviewWorkflow:
             retry_policy=_AUDIT_RETRY,
         )
 
+        # Nobody finished this review: close it so it does not sit in the open queue for ever.
+        if timed_out and workflow.patched("close-unreviewed-item"):
+            from modules.cts.workflows.activities.review_queue_activities import (
+                CloseUnreviewedInput, close_unreviewed_item,
+            )
+            try:
+                await workflow.execute_activity(
+                    close_unreviewed_item,
+                    CloseUnreviewedInput(
+                        bank_id=inp.bank_id, instrument_id=inp.instrument_id, outcome=outcome, decision=ngch_action,
+                        notes=self._decision.reason if outcome == "MAKER_AUTO_FILED" else "",
+                    ),
+                    start_to_close_timeout=timedelta(seconds=15),
+                    retry_policy=_QUEUE_PUSH_RETRY,
+                )
+            except Exception as exc:  # the cheque is already filed and audited; only the queue entry stays open
+                log.warning("human_review.close_item_failed", instrument_id=inp.instrument_id, error=str(exc))
+
         log.info(
             "human_review.complete",
             instrument_id=inp.instrument_id,

@@ -96,16 +96,17 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
     _report("return-reasons", "RETURN_REASON_ANALYSIS", (MANAGER, COMPLIANCE),
             ("reason:REASON", "items:ITEMS", "value_band:VALUE_BAND", "customer_fault:CUSTOMER_FAULT"), f"""
         SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
-               CASE WHEN h.returned
+               CASE WHEN h.reviewer_decision = 'RETURN'
                     THEN substring(h.reviewer_notes FROM '^[A-Z0-9_]+$')
+                    WHEN h.status = 'TIMED_OUT' AND h.reviewer_decision IS NULL THEN 'REVIEW_TIMED_OUT'
                     ELSE substring(split_part(d.decision_reason, ':', 1) FROM '^[A-Za-z0-9_]+$') END AS reason,
                count(DISTINCT ci.instrument_id) AS items, ci.amount_range AS value_band, NULL::text AS customer_fault
           FROM cts.cheque_instruments ci
           LEFT JOIN LATERAL (SELECT a.decision_reason FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
                               AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
-          LEFT JOIN LATERAL (SELECT TRUE AS returned, r.reviewer_notes FROM cts.human_review_items r
+          LEFT JOIN LATERAL (SELECT r.status, r.reviewer_decision, r.reviewer_notes FROM cts.human_review_items r
                               WHERE r.bank_id = ci.bank_id AND r.instrument_id = ci.instrument_id
-                                AND r.reviewer_decision = 'RETURN' LIMIT 1) h ON TRUE
+                                AND (r.reviewer_decision = 'RETURN' OR r.status = 'TIMED_OUT') LIMIT 1) h ON TRUE
          WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
            AND (ci.final_decision = 'RETURN' OR {_OUTCOME} = 'STP_RETURN')
          GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id, 4, ci.amount_range"""),
