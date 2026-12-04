@@ -246,6 +246,12 @@ function BranchPicker({ value, onChange, isDark }) {
   )
 }
 
+const ENGAGEMENT_FIELDS = [
+  ['engagement_from', 'UI_USERMANAGEMENT_EXAM_FROM'],
+  ['engagement_to', 'UI_USERMANAGEMENT_EXAM_TO'],
+  ['engagement_ends_on', 'UI_USERMANAGEMENT_EXAM_ENDS'],
+]
+
 function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankMode }) {
   const isEdit = !!user
   const [form, setForm] = useState(user ? {
@@ -257,13 +263,23 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
     pu_id:            user.pu_id || '',
     branch_ids:       user.branch_ids || [],
     is_active:        user.is_active,
+    engagement_from:    user.engagement_from || '',
+    engagement_to:      user.engagement_to || '',
+    engagement_ends_on: user.engagement_ends_on || '',
   } : {
     display_name: '', email: '',
     bank_type:        defaultBankType || 'SB',
     role:             defaultBankType === 'SMB' ? 'smb_editor' : 'ops_reviewer',
     permission_level: 'EDIT',
     pu_id: '', branch_ids: [], is_active: true,
+    engagement_from: '', engagement_to: '', engagement_ends_on: '',
   })
+
+  const save = () => {
+    const out = { ...form }
+    for (const [key] of ENGAGEMENT_FIELDS) if (form.role !== 'rbi_examiner' || !out[key]) delete out[key]
+    onSave(out)
+  }
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -354,6 +370,16 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
           </Field>
         )}
 
+        {form.role === 'rbi_examiner' && (
+          <div className="grid grid-cols-3 gap-3">
+            {ENGAGEMENT_FIELDS.map(([key, label]) => (
+              <Field key={key} label={msg(label)} isDark={isDark}>
+                <input type="date" aria-label={msg(label)} className={inputCls(isDark)} value={form[key]} onChange={e => set(key, e.target.value)} />
+              </Field>
+            ))}
+          </div>
+        )}
+
         {isEdit && (
           <Field label={msg('UI_COMMON_STATUS')} isDark={isDark}>
             <label className={`flex items-center gap-2 text-sm ${body} cursor-pointer`}>
@@ -366,7 +392,7 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
 
       <div className={`flex justify-end gap-2 px-6 py-4 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`}>
         <button onClick={onClose} className={btnSec}>{msg('UI_COMMON_CANCEL')}</button>
-        <button onClick={() => onSave(form)} className={btnPri}>{isEdit ? msg('UI_COMMON_SAVE_CHANGES') : msg('UI_USERMANAGEMENT_CREATE_USER')}</button>
+        <button onClick={save} className={btnPri}>{isEdit ? msg('UI_COMMON_SAVE_CHANGES') : msg('UI_USERMANAGEMENT_CREATE_USER')}</button>
       </div>
     </Modal>
   )

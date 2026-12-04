@@ -25,7 +25,7 @@ import hashlib
 import hmac
 import struct
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 import structlog
@@ -100,6 +100,9 @@ class UserCreateRequest(BaseModel):
     branch_ids: list[str] = Field(default_factory=list, description="Branches the user works at; empty = central staff")
     employee_id: Optional[str] = None
     branch_code: Optional[str] = None
+    engagement_from: Optional[date] = None       # rbi_examiner only: the dates they may see
+    engagement_to: Optional[date] = None
+    engagement_ends_on: Optional[date] = None    # rbi_examiner only: the last day of their access
 
 
 class UserUpdateRequest(BaseModel):
@@ -110,6 +113,9 @@ class UserUpdateRequest(BaseModel):
     branch_ids: Optional[list[str]] = None
     is_active: Optional[bool] = None
     display_name: Optional[str] = None
+    engagement_from: Optional[date] = None
+    engagement_to: Optional[date] = None
+    engagement_ends_on: Optional[date] = None
     # bank_type intentionally absent — immutable after user creation; extra="forbid" rejects it
 
 
@@ -130,6 +136,9 @@ class UserResponse(BaseModel):
     branch_code: Optional[str]
     created_at: datetime
     last_login_at: Optional[datetime]
+    engagement_from: Optional[date] = None
+    engagement_to: Optional[date] = None
+    engagement_ends_on: Optional[date] = None
 
 
 class UserListResponse(BaseModel):
@@ -262,7 +271,7 @@ _TOTP_SECRETS: dict[str, str] = {}
 
 
 def _to_response(u: dict) -> UserResponse:
-    data = {k: u[k] for k in UserResponse.model_fields if k != "branch_ids"}
+    data = {k: u.get(k) if k.startswith("engagement_") else u[k] for k in UserResponse.model_fields if k != "branch_ids"}
     data["branch_ids"] = list(u.get("branch_ids") or [])          # older records have none: central staff
     return UserResponse(**data)
 
@@ -292,7 +301,35 @@ def _row_to_user_dict(row: dict) -> dict:
         "branch_code": row.get("entity_id") if entity_type == "branch" else None,
         "created_at": row["created_at"],
         "last_login_at": row.get("last_login_at"),
+        "engagement_from": row.get("engagement_data_from"),
+        "engagement_to": row.get("engagement_data_to"),
+        "engagement_ends_on": row.get("engagement_ends_on"),
     }
+
+
+def _check_engagement(role: str, first: Optional[date], last: Optional[date], ends: Optional[date]) -> None:
+    """Engagement dates belong to an RBI examiner and are given together, in order."""
+    given = [d for d in (first, last, ends) if d is not None]
+    if given and (role != "rbi_examiner" or len(given) != 3 or first > last):
+        raise HTTPException(status_code=422, detail=get_message("API_USER_ENGAGEMENT_INVALID"))
+
+
+_ACCESS_FIELDS = ("role", "pu_id", "branch_ids", "is_active", "engagement_from", "engagement_to",
+                  "engagement_ends_on")
+
+
+def _describe_change(before: dict, after: dict) -> str:
+    """What changed about a user's access. Never the name or email itself."""
+    parts = [f"{key}={before.get(key)}>{after.get(key)}" for key in _ACCESS_FIELDS if before.get(key) != after.get(key)]
+    if before.get("display_name") != after.get("display_name"):
+        parts.append("NAME_CHANGED")
+    return "; ".join(parts)
+
+
+async def _record_access(conn: Any, bank_id: str, user_id: str, change: str, changed_by: str) -> None:
+    await conn.execute(
+        "INSERT INTO platform.user_access_events (bank_id, user_id, change, changed_by) VALUES ($1, $2, $3, $4)",
+        bank_id, user_id, change, changed_by)
 
 
 async def _db_fetch_user(pool: Any, user_id: str, bank_id: str) -> Optional[dict]:
@@ -301,7 +338,7 @@ async def _db_fetch_user(pool: Any, user_id: str, bank_id: str) -> Optional[dict
             """
             SELECT user_id, bank_id, entity_type, entity_id, username, display_name,
                    role, pu_ids, branch_ids, is_active, totp_enrolled,
-                   created_at, last_login_at, email
+                   created_at, last_login_at, email, engagement_data_from, engagement_data_to, engagement_ends_on
             FROM platform.local_auth_accounts
             WHERE user_id = $1 AND bank_id = $2
             """,
@@ -339,7 +376,7 @@ async def _db_fetch_users(
             f"""
             SELECT user_id, bank_id, entity_type, entity_id, username, display_name,
                    role, pu_ids, branch_ids, is_active, totp_enrolled,
-                   created_at, last_login_at, email
+                   created_at, last_login_at, email, engagement_data_from, engagement_data_to, engagement_ends_on
             FROM platform.local_auth_accounts
             WHERE {where}
             ORDER BY created_at DESC
@@ -374,8 +411,9 @@ async def _db_create_user(pool: Any, user_data: dict) -> dict:
             """
             INSERT INTO platform.local_auth_accounts
             (user_id, bank_id, entity_type, entity_id, username, display_name,
-             password_hash, role, pu_ids, branch_ids, is_active, email, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+             password_hash, role, pu_ids, branch_ids, is_active, email, created_at,
+             engagement_data_from, engagement_data_to, engagement_ends_on)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             """,
             user_data["user_id"],
             user_data["bank_id"],
@@ -390,11 +428,16 @@ async def _db_create_user(pool: Any, user_data: dict) -> dict:
             True,
             user_data["email"],
             user_data["created_at"],
+            user_data.get("engagement_from"),
+            user_data.get("engagement_to"),
+            user_data.get("engagement_ends_on"),
         )
+        await _record_access(conn, user_data["bank_id"], user_data["user_id"],
+                             "CREATED;role=" + user_data["role"], user_data["created_by"])
     return user_data
 
 
-async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict) -> Optional[dict]:
+async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict, changed_by: str) -> Optional[dict]:
     """Apply a partial update dict to a local_auth_accounts row."""
     set_clauses = []
     params: list[Any] = []
@@ -411,13 +454,16 @@ async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict) 
         set_clauses.append(f"pu_ids = ${idx}")
         params.append([pu] if pu != "ALL" else [])
         idx += 1
-    for key in ("role", "is_active", "display_name", "branch_ids"):
+    for key, column in (("role", "role"), ("is_active", "is_active"), ("display_name", "display_name"),
+                        ("branch_ids", "branch_ids"), ("engagement_from", "engagement_data_from"),
+                        ("engagement_to", "engagement_data_to"), ("engagement_ends_on", "engagement_ends_on")):
         if key in updates and updates[key] is not None:
-            set_clauses.append(f"{key} = ${idx}")
+            set_clauses.append(f"{column} = ${idx}")
             params.append(updates[key])
             idx += 1
-    if not set_clauses:
-        return await _db_fetch_user(pool, user_id, bank_id)
+    before = await _db_fetch_user(pool, user_id, bank_id)
+    if not set_clauses or before is None:
+        return before
     params.extend([user_id, bank_id])
     async with pool.acquire() as conn:
         await conn.execute(
@@ -425,16 +471,22 @@ async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict) 
             f"WHERE user_id = ${idx} AND bank_id = ${idx + 1}",
             *params,
         )
-    return await _db_fetch_user(pool, user_id, bank_id)
+    after = await _db_fetch_user(pool, user_id, bank_id)
+    change = _describe_change(before, after) if after else ""
+    if change:
+        async with pool.acquire() as conn:
+            await _record_access(conn, bank_id, user_id, "UPDATED;" + change, changed_by)
+    return after
 
 
-async def _db_deactivate_user(pool: Any, user_id: str, bank_id: str) -> None:
+async def _db_deactivate_user(pool: Any, user_id: str, bank_id: str, changed_by: str) -> None:
     async with pool.acquire() as conn:
         await conn.execute(
             "UPDATE platform.local_auth_accounts SET is_active = FALSE "
             "WHERE user_id = $1 AND bank_id = $2",
             user_id, bank_id,
         )
+        await _record_access(conn, bank_id, user_id, "DEACTIVATED", changed_by)
 
 
 async def _db_set_totp_enrolled(pool: Any, user_id: str, bank_id: str, enrolled: bool) -> None:
@@ -498,6 +550,7 @@ async def create_user(
         raise HTTPException(status_code=422, detail=get_message("API_ROLE_IS_ONLY_VALID_FOR", role=body.role))
     if body.bank_type == "SMB" and body.role in _SB_ROLES:
         raise HTTPException(status_code=422, detail=get_message("API_ROLE_IS_ONLY_VALID_FOR_2", role=body.role))
+    _check_engagement(body.role, body.engagement_from, body.engagement_to, body.engagement_ends_on)
     pool = getattr(request.app.state, "db_pool_cts", None)
     if not await _pu_is_valid(pool, admin["bank_id"], body.pu_id):
         raise HTTPException(status_code=422, detail=get_message("PLATFORM_PU_UNKNOWN_OR_ALL"))
@@ -524,6 +577,10 @@ async def create_user(
             "branch_code": body.branch_code,
             "created_at": now,
             "last_login_at": None,
+            "engagement_from": body.engagement_from,
+            "engagement_to": body.engagement_to,
+            "engagement_ends_on": body.engagement_ends_on,
+            "created_by": admin["user_id"],
         }
         await _db_create_user(pool, new_user)
     else:
@@ -545,6 +602,9 @@ async def create_user(
             "branch_code": body.branch_code,
             "created_at": now,
             "last_login_at": None,
+            "engagement_from": body.engagement_from,
+            "engagement_to": body.engagement_to,
+            "engagement_ends_on": body.engagement_ends_on,
         }
         _MOCK_USERS[user_id] = new_user
 
@@ -596,6 +656,11 @@ async def update_user(
             raise HTTPException(status_code=422, detail=get_message("API_ROLE_IS_ONLY_VALID_FOR_3", role=body.role))
         if existing["bank_type"] == "SMB" and body.role in _SB_ROLES:
             raise HTTPException(status_code=422, detail=get_message("API_ROLE_IS_ONLY_VALID_FOR_4", role=body.role))
+    if (body.engagement_from, body.engagement_to, body.engagement_ends_on) != (None, None, None):
+        current = await _db_fetch_user(pool, user_id, admin["bank_id"]) if pool is not None else _MOCK_USERS.get(user_id)
+        if current is None:
+            raise HTTPException(status_code=404, detail=get_message("API_USER_NOT_FOUND"))
+        _check_engagement(body.role or current["role"], body.engagement_from, body.engagement_to, body.engagement_ends_on)
     if body.pu_id is not None and not await _pu_is_valid(pool, admin["bank_id"], body.pu_id):
         raise HTTPException(status_code=422, detail=get_message("PLATFORM_PU_UNKNOWN"))
 
@@ -607,9 +672,12 @@ async def update_user(
                 "is_active": body.is_active,
                 "display_name": body.display_name,
                 "branch_ids": body.branch_ids,
+                "engagement_from": body.engagement_from,
+                "engagement_to": body.engagement_to,
+                "engagement_ends_on": body.engagement_ends_on,
             }.items() if v is not None
         }
-        u = await _db_update_user(pool, user_id, admin["bank_id"], updates)
+        u = await _db_update_user(pool, user_id, admin["bank_id"], updates, admin["user_id"])
     else:
         raw = _MOCK_USERS.get(user_id)
         u = raw if (raw and raw["bank_id"] == admin["bank_id"]) else None
@@ -627,6 +695,9 @@ async def update_user(
             u["is_active"] = body.is_active
         if body.display_name is not None:
             u["display_name"] = body.display_name
+        for key in ("engagement_from", "engagement_to", "engagement_ends_on"):
+            if getattr(body, key) is not None:
+                u[key] = getattr(body, key)
 
     if u is None:
         raise HTTPException(status_code=404, detail=get_message("API_USER_NOT_FOUND"))
@@ -651,7 +722,7 @@ async def deactivate_user(
     if user_id == admin["user_id"]:
         raise HTTPException(status_code=400, detail=get_message("API_CANNOT_DEACTIVATE_YOUR_OWN_ACCOUNT"))
     if pool is not None:
-        await _db_deactivate_user(pool, user_id, admin["bank_id"])
+        await _db_deactivate_user(pool, user_id, admin["bank_id"], admin["user_id"])
     else:
         _MOCK_USERS[user_id]["is_active"] = False
     log.info("user.deactivated", user_id=user_id, bank_id=admin["bank_id"])
@@ -735,6 +806,8 @@ async def totp_reset(
         raise HTTPException(status_code=404, detail=get_message("API_USER_NOT_FOUND"))
     if pool is not None:
         await _db_set_totp_enrolled(pool, user_id, admin["bank_id"], False)
+        async with pool.acquire() as conn:
+            await _record_access(conn, admin["bank_id"], user_id, "MFA_RESET", admin["user_id"])
     else:
         _MOCK_USERS[user_id]["totp_enabled"] = False
     _TOTP_SECRETS.pop(user_id, None)

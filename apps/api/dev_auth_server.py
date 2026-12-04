@@ -276,6 +276,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_laa_username_bank
     ON platform.local_auth_accounts (username, bank_id);
 CREATE INDEX IF NOT EXISTS ix_laa_bank_id
     ON platform.local_auth_accounts (bank_id);
+ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_data_from DATE;
+ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_data_to DATE;
+ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_ends_on DATE;
+CREATE TABLE IF NOT EXISTS platform.user_access_events (
+    event_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), bank_id TEXT NOT NULL, user_id TEXT NOT NULL,
+    change TEXT NOT NULL, changed_by TEXT NOT NULL, changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- ── Platform: Layer 3 config values (hot-reloadable thresholds) ──────────────
 CREATE TABLE IF NOT EXISTS platform.config_values (

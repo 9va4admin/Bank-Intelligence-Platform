@@ -46,7 +46,8 @@ class Report:
 
     @property
     def by_sub_member(self) -> bool:
-        return "NULL::text AS smb_id" not in self.sql
+        # a row that names its branch takes the branch's sub-member; only rows with neither cannot be narrowed
+        return not ("NULL::text AS smb_id" in self.sql and "NULL::text AS branch_id" in self.sql)
 
 
 def _columns(*pairs: str) -> tuple:
@@ -272,7 +273,12 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                p.submitted_by AS changed_by, p.config_key || ' (' || p.status || ')' AS change,
                p.submitted_by AS maker, p.actioned_by AS checker
           FROM platform.config_pending_changes p
-         WHERE p.bank_id = :bank AND {_day('p.submitted_at')}"""),
+         WHERE p.bank_id = :bank AND {_day('p.submitted_at')}
+        UNION ALL
+        SELECT NULL::text AS pu_id, NULL::text AS branch_id, NULL::text AS smb_id,
+               u.changed_by, u.user_id || ': ' || u.change AS change, u.changed_by AS maker, NULL::text AS checker
+          FROM platform.user_access_events u
+         WHERE u.bank_id = :bank AND {_day('u.changed_at')}"""),
     _report("smb-activity", "SUB_MEMBER_ACTIVITY", (MANAGER,),
             ("sub_member:SUB_MEMBER", "inward_items:INWARD_ITEMS", "outward_items:OUTWARD_ITEMS", "returns:RETURNS"), f"""
         SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, ci.sub_member_id AS sub_member,
@@ -353,7 +359,7 @@ def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_t
     sql = (
         f"SELECT COALESCE(u.pu_name, scoped.pu_id) AS processing_unit, COALESCE(b.branch_name, scoped.branch_id) AS branch, {selected} "
         # the unit of a row is its own, or else its branch's
-        f"FROM (SELECT COALESCE(r.pu_id, br.pu_id) AS pu_id, r.branch_id, r.smb_id, {own} FROM ({report.sql}) r "
+        f"FROM (SELECT COALESCE(r.pu_id, br.pu_id) AS pu_id, r.branch_id, COALESCE(r.smb_id, br.smb_id::text) AS smb_id, {own} FROM ({report.sql}) r "
         "LEFT JOIN cts.branches br ON br.bank_id = :bank AND br.branch_id = r.branch_id) AS scoped "
         "LEFT JOIN cts.branches b ON b.bank_id = :bank AND b.branch_id = scoped.branch_id "
         "LEFT JOIN cts.processing_units u ON u.bank_id = :bank AND u.pu_id = scoped.pu_id "

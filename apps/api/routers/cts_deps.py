@@ -4,16 +4,18 @@ Shared FastAPI dependencies for all CTS router files.
 Every cts_*.py router imports from here — never re-defines these.
 Adding a new shared dep: add it here, import it in the relevant router(s).
 """
+import datetime as dt
 import hashlib
 import re
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 import structlog
 from fastapi import Depends, Header, HTTPException, Request, status
 
 from apps.api.dependencies import require_user_context
 from shared.messages import get_message
-from shared.auth.rbac import UserContext
+from shared.auth.rbac import Role, UserContext
 from shared.event_bus.producer import EventProducer as KafkaEventProducer
 
 log = structlog.get_logger()
@@ -71,7 +73,8 @@ async def get_current_user_context(
     try:
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT pu_ids, branch_ids, is_active FROM platform.local_auth_accounts WHERE user_id = $1 AND bank_id = $2",
+                "SELECT pu_ids, branch_ids, is_active, engagement_data_from, engagement_data_to, engagement_ends_on "
+                "FROM platform.local_auth_accounts WHERE user_id = $1 AND bank_id = $2",
                 ctx.user_id, ctx.bank_id,
             )
     except Exception as exc:  # noqa: BLE001
@@ -86,7 +89,20 @@ async def get_current_user_context(
         return ctx
     if not active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=get_message("AUTH_ACCOUNT_DISABLED"))
-    return ctx.model_copy(update={"pu_ids": pu_ids, "branch_ids": branch_ids})
+    update = {"pu_ids": pu_ids, "branch_ids": branch_ids}
+    if ctx.role == Role.RBI_EXAMINER:
+        update.update(_engagement(dict(row)))
+    return ctx.model_copy(update=update)
+
+
+def _engagement(row: dict) -> dict:
+    """The examiner's recorded engagement: which dates may be seen, and until when. Incomplete = no access."""
+    first, last, ends = (row.get(k) for k in ("engagement_data_from", "engagement_data_to", "engagement_ends_on"))
+    if not (first and last and ends):
+        return {"engagement_date_from": None, "engagement_date_to": None, "engagement_expires_at": None}
+    after_last_day = dt.datetime.combine(ends + dt.timedelta(days=1), dt.time(), tzinfo=ZoneInfo("Asia/Kolkata"))
+    return {"engagement_date_from": first.isoformat(), "engagement_date_to": last.isoformat(),
+            "engagement_expires_at": after_last_day.timestamp()}
 
 
 async def get_current_bank_id(

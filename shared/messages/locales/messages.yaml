@@ -58300,6 +58300,34 @@ UI_RPT_SUB_MEMBER:
   en: "Sub-member"
   hi: ""
 
+API_USER_ENGAGEMENT_INVALID:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Engagement dates are only for an RBI examiner, and all three are needed with the first date not after the second."
+  hi: ""
+
+UI_USERMANAGEMENT_EXAM_FROM:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "May see records from"
+  hi: ""
+
+UI_USERMANAGEMENT_EXAM_TO:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "May see records up to"
+  hi: ""
+
+UI_USERMANAGEMENT_EXAM_ENDS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Access ends on"
+  hi: ""
+
 UI_RPT_BRANCH:
   severity: INFO
   surface: [UI]
