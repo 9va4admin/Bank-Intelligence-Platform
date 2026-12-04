@@ -15,6 +15,7 @@
  */
 import { scanIdFromInstrumentId } from '../utils/scanId'
 import { extractedToRow } from '../utils/extractedFields'
+import useMasterNames from '../hooks/useMasterNames'
 import { csrfHeader } from '../../../shared/api/csrf'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import AppShell from '../../../shared/layout/AppShell'
@@ -409,6 +410,8 @@ export default function CTSOutwardQueue() {
   const [decideError, setDecideError] = useState(null)
   const [selected, setSelected] = useState(null)
 
+  const names = useMasterNames(bankId, !isDemo)
+
   // POC/PROD: fetch live outward queue from backend every 10s
   const fetchLiveQueue = useCallback(async () => {
     if (isDemo) return
@@ -435,8 +438,8 @@ export default function CTSOutwardQueue() {
         payee_display:  i.payee_display || '—',
         amount_range:   i.amount_range  || '—',
         bank_slug:      bankId,
-        pu:             i.branch_id ?? '—',
-        branch:         i.branch_id ?? '—',
+        pu:             names.pu[i.branch_id] ?? i.branch_id ?? '—',
+        branch:         names.branch[i.branch_id] ?? i.branch_id ?? '—',
         bank:           BANK_CONFIG.bank_name,
         reason:         i.outcome,
         reason_label:   (OUTCOME_LABEL[i.outcome] ?? i.outcome)
@@ -468,7 +471,7 @@ export default function CTSOutwardQueue() {
       ).map(toRow))
       setStpSuccess(items.filter(i => i.outcome === 'STP_CONFIRMED').map(toRow))
     } catch { }
-  }, [isDemo, bankId])
+  }, [isDemo, bankId, names])
 
   useEffect(() => {
     fetchLiveQueue()

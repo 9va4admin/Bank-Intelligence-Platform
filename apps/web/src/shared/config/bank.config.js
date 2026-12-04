@@ -61,6 +61,20 @@ const BANK_PRESETS = {
       { id: 'smb-mh-nmcb', ifsc: 'NMCB0000001', name: 'Navi Mumbai Co-operative Bank Ltd.', shortName: 'NM Co-op Bank', city: 'Navi Mumbai', state: 'MH', daily_avg: 200 },
     ],
   },
+  // Not a real bank: for demonstrations that are not given to any particular bank.
+  'astra-demo': {
+    bank_id:         'astra-demo',
+    bank_name:       'ASTRA Demo Bank',
+    bank_short_name: 'ASTRA Demo',
+    tagline:         'Demonstration only.',
+    bank_logo:       'astra-demo-logo.svg',
+    primary_hex:     '#164E63',
+    ifsc_prefix:     'ADEM',
+    smbs: [
+      { id: 'smb-demo-1', ifsc: 'SMBA0000001', name: 'Sample Sub-Member Bank 1', shortName: 'Sub-Member 1', city: 'Mumbai', state: 'MH', daily_avg: 120 },
+      { id: 'smb-demo-2', ifsc: 'SMBB0000001', name: 'Sample Sub-Member Bank 2', shortName: 'Sub-Member 2', city: 'Pune',   state: 'MH', daily_avg: 90  },
+    ],
+  },
   'central-bank-of-india': {
     bank_id:         'central-bank-of-india',
     bank_name:       'Central Bank of India',

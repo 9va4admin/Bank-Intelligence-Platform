@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 56">
+  <rect width="220" height="56" rx="8" fill="#ffffff"/>
+  <rect x="8" y="8" width="40" height="40" rx="8" fill="#164E63"/>
+  <path d="M28 16 L39 40 H33 L28 28 L23 40 H17 Z" fill="#ffffff"/>
+  <text x="58" y="26" font-family="Arial, sans-serif" font-size="17" font-weight="700" fill="#164E63">ASTRA</text>
+  <text x="58" y="44" font-family="Arial, sans-serif" font-size="13" fill="#475569">Demo Bank</text>
+</svg>
