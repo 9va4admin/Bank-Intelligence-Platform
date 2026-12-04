@@ -806,6 +806,18 @@ async def claim_instrument(
         )
         await audit_writer(audit_event)
 
+    db_pool = getattr(request.app.state, "db_pool_cts", None)
+    if result.claimed and db_pool is not None:
+        try:   # best-effort: the claim itself is the lock above
+            from modules.cts.review_queue import DIRECTIONS, assign_by_instrument
+            async with db_pool.acquire() as conn:
+                for direction in DIRECTIONS:
+                    if await assign_by_instrument(conn, bank_id=bank_id, direction=direction,
+                                                  instrument_ref=instrument_id, reviewer_id=reviewer_id):
+                        break
+        except Exception as exc:  # noqa: BLE001
+            log.warning("cts.alloc.claim_record_failed", instrument_id=instrument_id, error=str(exc))
+
     if result.claimed:
         log.info("cts.alloc.claimed", instrument_id=instrument_id,
                  reviewer_id=reviewer_id, bank_id=bank_id)

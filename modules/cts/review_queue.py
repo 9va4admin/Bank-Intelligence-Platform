@@ -28,6 +28,12 @@ _HISTORY = """
     INSERT INTO cts.human_review_history (review_id, bank_id, event, actor, detail)
     VALUES ($1,$2,$3,$4,$5::jsonb)
 """
+# An item opened twice (the workflow and the queue listener both do) gets one CREATED entry.
+_HISTORY_CREATED = """
+    INSERT INTO cts.human_review_history (review_id, bank_id, event, actor, detail)
+    SELECT $1::bigint, $2::text, 'CREATED', 'system', $3::jsonb
+     WHERE NOT EXISTS (SELECT 1 FROM cts.human_review_history WHERE review_id = $1::bigint AND event = 'CREATED')
+"""
 _DECIDE = """
     UPDATE cts.human_review_items
        SET status = 'DECIDED', reviewer_decision = $3, reviewer_notes = $4, reviewed_at = now(), updated_at = now()
@@ -48,7 +54,7 @@ async def open_item(conn: Any, *, bank_id: str, direction: str, instrument_id: s
             _UPSERT, bank_id, direction, to_instrument_uuid(bank_id, instrument_id), instrument_id, decision_id,
             workflow_id, parent_workflow_id, escalation_reason, json.dumps(context_bundle, default=str),
             review_deadline_at, iet_deadline_at, queue_tier, review_level)
-        await conn.execute(_HISTORY, review_id, bank_id, "CREATED", "system",
+        await conn.execute(_HISTORY_CREATED, review_id, bank_id,
                            json.dumps({"direction": direction, "reason": escalation_reason,
                                        "queue_tier": queue_tier, "review_level": review_level}))
     return review_id
@@ -129,11 +135,42 @@ async def decide_by_instrument(conn: Any, *, bank_id: str, direction: str, instr
     async with conn.transaction():
         row = await conn.fetchrow(
             "UPDATE cts.human_review_items SET status='DECIDED', reviewer_decision=$4, reviewer_notes=$5, "
-            "reviewed_at=now(), updated_at=now() WHERE bank_id=$1 AND direction=$2 AND instrument_ref=$3 "
+            "assigned_reviewer_id=$6, reviewed_at=now(), updated_at=now() WHERE bank_id=$1 AND direction=$2 AND instrument_ref=$3 "
             "AND status IN ('PENDING','ASSIGNED','IN_REVIEW') RETURNING review_id",
-            bank_id, direction, instrument_ref, decision, notes)
+            bank_id, direction, instrument_ref, decision, notes, reviewer_id)
         if row is None:
             return False
         await conn.execute(_HISTORY, row["review_id"], bank_id, "DECIDED", reviewer_id,
                            json.dumps({"decision": decision, "notes": notes}))
+    return True
+
+
+_OPEN_BY_INSTRUMENT = (
+    "SELECT review_id FROM cts.human_review_items WHERE bank_id=$1 AND direction=$2 AND instrument_ref=$3 "
+    "AND status IN ('PENDING','ASSIGNED','IN_REVIEW')")
+
+
+async def record_maker_decision(conn: Any, *, bank_id: str, direction: str, instrument_ref: str, decision: str,
+                                reviewer_id: str, notes: str) -> bool:
+    """Maker-checker: keep who made the first decision and what it was. The item stays open for the checker."""
+    async with conn.transaction():
+        review_id = await conn.fetchval(_OPEN_BY_INSTRUMENT, bank_id, direction, instrument_ref)
+        if not review_id:
+            return False
+        await conn.execute(_HISTORY, review_id, bank_id, "MAKER_DECIDED", reviewer_id,
+                           json.dumps({"decision": decision, "notes": notes}))
+    return True
+
+
+async def assign_by_instrument(conn: Any, *, bank_id: str, direction: str, instrument_ref: str, reviewer_id: str) -> bool:
+    """A reviewer picked the cheque up: record who and when."""
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            "UPDATE cts.human_review_items SET status='ASSIGNED', assigned_reviewer_id=$4, assigned_at=now(), "
+            "updated_at=now() WHERE bank_id=$1 AND direction=$2 AND instrument_ref=$3 "
+            "AND status IN ('PENDING','ASSIGNED','IN_REVIEW') RETURNING review_id",
+            bank_id, direction, instrument_ref, reviewer_id)
+        if row is None:
+            return False
+        await conn.execute(_HISTORY, row["review_id"], bank_id, "ASSIGNED", reviewer_id, "{}")
     return True

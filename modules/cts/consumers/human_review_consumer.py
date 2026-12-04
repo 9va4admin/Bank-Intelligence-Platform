@@ -30,6 +30,7 @@ UPDATE cts.cheque_instruments
        review_assigned_at = NOW()
  WHERE instrument_id = $1
    AND bank_id       = $2
+   AND filed_at IS NULL
 """
 
 
@@ -166,7 +167,9 @@ async def handle_human_review_event(
                 try:
                     from modules.cts.review_queue import escalate
                     async with db.acquire() as conn:
-                        await escalate(conn, bank_id=envelope.bank_id, workflow_id=workflow_id,
+                        # the review item is keyed by the review workflow, not the cheque workflow in the message
+                        await escalate(conn, bank_id=envelope.bank_id,
+                                       workflow_id=f"cts-humanreview-{envelope.bank_id}-{instrument_id}",
                                        actor=maker_id or "maker", reason="MAKER_DECIDED")
                 except Exception as exc:  # noqa: BLE001 - the durable record is best-effort here
                     log.warning("human_review_consumer.escalate_failed", instrument_id=instrument_id, error=str(exc))

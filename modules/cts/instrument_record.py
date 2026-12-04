@@ -27,6 +27,7 @@ UPDATE cts.cheque_instruments AS ci
 _RECORD_FILING_SQL = """
 UPDATE cts.cheque_instruments
    SET filed_at = now(),
+       status = 'FILED',
        final_decision = $3,
        ngch_acknowledgement_id = $4,
        decision_recorded_at = now(),

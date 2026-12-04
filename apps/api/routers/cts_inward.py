@@ -44,7 +44,7 @@ from shared.crypto.factory import get_cipher
 from shared.crypto.providers import KeyServiceUnavailable
 from shared.event_bus.producer import EventProducer as KafkaEventProducer
 
-from modules.cts.review_queue import decide_by_instrument  # noqa: E402
+from modules.cts.review_queue import decide_by_instrument, record_maker_decision  # noqa: E402
 log = structlog.get_logger()
 
 router_v1 = APIRouter(prefix="/v1/cts", tags=["CTS Inward v1"])
@@ -650,6 +650,18 @@ async def _record_final_decision(request, bank_id, instrument_id, reviewer_id, d
         log.warning("cts.review_queue.decision_record_failed", instrument_id=instrument_id, error=str(exc))
 
 
+async def _record_maker_decision(request, bank_id, instrument_id, reviewer_id, decision) -> None:
+    _db = getattr(request.app.state, "db_pool_cts", None)
+    if _db is None:
+        return
+    try:
+        async with _db.acquire() as _conn:
+            await record_maker_decision(_conn, bank_id=bank_id, direction="INWARD", instrument_ref=instrument_id,
+                                        decision=decision.action, reviewer_id=reviewer_id, notes=decision.reason)
+    except Exception as exc:  # noqa: BLE001 - the workflow signal is the authoritative action
+        log.warning("cts.review_queue.maker_record_failed", instrument_id=instrument_id, error=str(exc))
+
+
 async def _finish_allocation(lock_svc, bank_id: str, instrument_id: str, reviewer_id: str) -> None:
     """The cheque has its final decision: drop the claim and every allocation record for it."""
     if lock_svc is None:
@@ -771,6 +783,7 @@ async def submit_review_decision(
     if maker_checker:
         if lock_svc is not None:
             await lock_svc.update_item_meta(bank_id, instrument_id, maker_id=reviewer_id, maker_decision=body.action)
+        await _record_maker_decision(request, bank_id, instrument_id, reviewer_id, decision)
     else:
         await _record_final_decision(request, bank_id, instrument_id, reviewer_id, decision)
         await _finish_allocation(lock_svc, bank_id, instrument_id, reviewer_id)
