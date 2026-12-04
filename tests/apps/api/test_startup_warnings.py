@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from apps.api.dev_auth_server import _DEV_SCHEMA_DDL
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -53,3 +54,10 @@ def test_signature_detector_imports_inside_the_api():
 def test_signature_detector_still_imports_on_its_own():
     result = _run("import main", ROOT / "apps" / "sig_detector")
     assert result.returncode == 0, result.stderr[-800:]
+
+
+@pytest.mark.parametrize("env,expected", [("development", True), ("staging", False), ("production", False), ("", False)])
+def test_the_dev_schema_and_demo_accounts_are_applied_only_in_development(env, expected):
+    from apps.api.main import _applies_dev_schema
+
+    assert _applies_dev_schema(env) is expected

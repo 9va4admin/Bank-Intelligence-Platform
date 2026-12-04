@@ -60,6 +60,11 @@ log = structlog.get_logger()
 SERVICE_NAME = "api-gateway"
 
 
+def _applies_dev_schema(env: str) -> bool:
+    """The dev script creates accounts with a published password, so never outside development."""
+    return env == "development"
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -164,11 +169,9 @@ async def lifespan(app: FastAPI):
             init=register_lenient_codecs,
         )
         log.info("api_gateway.db_pool_cts_ready")
-        # In dev/staging: auto-create all management tables so the API starts
-        # clean without requiring a manual Alembic run. Production: tables are
-        # created by the Alembic K8s Job pre-deploy; this block is a no-op there
-        # because CREATE TABLE IF NOT EXISTS is safe to repeat.
-        if _env in ("development", "staging"):
+        # Development only: create the management tables and demo accounts. Everywhere
+        # else the tables come from the Alembic K8s Job and no demo account may exist.
+        if _applies_dev_schema(_env):
             try:
                 from apps.api.dev_auth_server import _DEV_SCHEMA_DDL  # type: ignore[import]
                 async with app.state.db_pool_cts.acquire() as _conn:
