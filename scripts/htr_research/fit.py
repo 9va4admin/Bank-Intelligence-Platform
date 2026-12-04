@@ -43,6 +43,14 @@ class FitConfig:
     augment_strength: float = 1.0
     eval_batch_size: int = 64
     mirror: bool = False              # flip images left-right (right-to-left scripts)
+    init_from: Optional[str] = None   # start from this earlier best.pt instead of random weights
+
+
+def warm_start(model, best_path: Path | str, charset: Charset, *, height: int) -> None:
+    state = torch.load(best_path, map_location="cpu", weights_only=False)
+    if list(state["chars"]) != list(charset.chars) or state["height"] != height:
+        raise ValueError("the earlier model was trained on a different alphabet or image height")
+    model.load_state_dict(state["state_dict"])
 
 
 def _save(obj, path: Path) -> None:
@@ -70,6 +78,8 @@ def fit(train_samples: list[Sample], val_samples: list[Sample], charset: Charset
     out_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(cfg.seed)
     model = CRNN(num_classes=charset.size, height=cfg.height).to(cfg.device)
+    if cfg.init_from:
+        warm_start(model, cfg.init_from, charset, height=cfg.height)
     optimiser = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimiser, mode="min", factor=cfg.lr_factor, patience=cfg.lr_patience)
     ctc = torch.nn.CTCLoss(blank=0, zero_infinity=True)

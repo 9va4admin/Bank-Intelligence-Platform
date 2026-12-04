@@ -47,6 +47,7 @@ def main() -> int:
     ap.add_argument("--augment-strength", type=float, default=1.0)
     ap.add_argument("--min-delta", type=float, default=0.0)
     ap.add_argument("--max-hours", type=float, default=None)
+    ap.add_argument("--init-from", default=None, help="an earlier best.pt to continue from")
     ap.add_argument("--fresh", action="store_true", help="ignore any earlier checkpoint in --out-dir and start over")
     a = ap.parse_args()
     try:
@@ -85,7 +86,7 @@ def main() -> int:
     if mirror:
         print("right-to-left script: every image is mirrored so the first letter of a label is at the left, where the model starts reading", flush=True)
     cfg = FitConfig(max_epochs=a.max_epochs, patience=a.patience, lr=a.lr, batch_size=a.batch_size, seed=a.seed, height=a.height, max_width=a.max_width, workers=a.workers,
-                    device=a.device, augment=not a.no_augment, augment_strength=a.augment_strength, mirror=mirror, min_delta=a.min_delta, max_hours=a.max_hours)
+                    device=a.device, augment=not a.no_augment, augment_strength=a.augment_strength, mirror=mirror, min_delta=a.min_delta, max_hours=a.max_hours, init_from=a.init_from)
     out_dir = Path(a.out_dir)
     result = fit(splits["train"], splits["val"], charset, out_dir=out_dir, cfg=cfg, resume=not a.fresh, verbose=True)
     print(f"training ended ({result['stopped']}); best epoch {result['best_epoch']} with validation character error {result['best_val_cer']:.3f}; scoring the whole test split once", flush=True)
@@ -97,7 +98,7 @@ def main() -> int:
             print(f"  {name} words ({grp['n']}): character error {grp['cer']:.3f}, word error {grp['wer']:.3f}", flush=True)
     for row in test["coverage"]:
         print(f"  confidence >= {row['threshold']}: answers {row['coverage']:.0%} of words, {('%.0f%%' % (100 * row['accuracy'])) if row['accuracy'] is not None else 'n/a'} of those exactly right", flush=True)
-    report = {"note": NOTE, "config": {k: getattr(a, k) for k in ("layout", "max_epochs", "patience", "lr", "batch_size", "seed", "height", "max_width", "workers", "device", "augment_strength", "min_delta", "max_hours")}
+    report = {"note": NOTE, "config": {k: getattr(a, k) for k in ("layout", "max_epochs", "patience", "lr", "batch_size", "seed", "height", "max_width", "workers", "device", "augment_strength", "min_delta", "max_hours", "init_from")}
               | {"augment": not a.no_augment}, "counts": counts, "mirrored": mirror, "charset_size": charset.size, "unseen_word_share": unseen, "stopped": result["stopped"], "best_epoch": result["best_epoch"],
               "history": result["history"], "test": test}
     (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

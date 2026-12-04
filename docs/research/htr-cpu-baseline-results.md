@@ -216,3 +216,18 @@ predictions. No retraining. Script: `scripts/htr_research/lexicon.py`.
 - Use only where the vocabulary is closed, such as amounts in words (which would need its own list). Do not use for
   payee or person names. These are not cheque images, so this is not cheque accuracy.
 - Hindi still has only 7 training writers; more writers is the next lever there.
+
+## Image-based word scoring: Telugu and Hindi (4 Dec 2026)
+
+Training words within two edits of the model's reading are each scored against the image with the model's own CTC
+loss, and the best replaces the reading. Setting chosen on validation. Script: `scripts/htr_research/rescore.py`.
+
+| Language | Words wrong: model alone | Spelling match | Image scoring | Fixed | Broken |
+|---|---|---|---|---|---|
+| Telugu | 63.7% | 27.9% | 15.1% | 8,770 | 76 |
+| Hindi | 26.7% | 14.2% | 5.5% | 2,726 | 0 |
+
+- Telugu words in the list: 8.3% wrong. Words not in the list: 61.9% before, 65.5% after (76 broken).
+- Every Hindi test word is in the list, so Hindi says nothing about new words.
+- The test split has now been read twice for correction methods (spelling match, then image scoring).
+- Closed vocabularies only; not for names. Not cheque accuracy.
