@@ -6,7 +6,10 @@ import { PageHeaderProvider } from '../../../shared/layout/PageHeaderContext'
 import CTSSubMemberBanks from './CTSSubMemberBanks'
 
 // These sample rows come from the bank configuration. Pick the preset with three sample sub-members, whatever this machine's .env.local selects.
-vi.hoisted(() => vi.stubEnv('VITE_BANK_ID', 'central-bank-of-india'))
+vi.hoisted(() => {
+  vi.stubEnv('VITE_BANK_ID', 'central-bank-of-india')
+  vi.stubEnv('VITE_DEPLOYMENT_MODE', 'DEMO')
+})
 
 function renderPage() {
   return render(

@@ -31,7 +31,7 @@ const MOCK_SUB_MEMBERS = (BANK_CONFIG.smbs ?? []).length > 0
     }))
   : BASE_MOCK_SUB_MEMBERS
 
-function OnboardModal({ isDark, onClose, bankId }) {
+function OnboardModal({ isDark, onClose, isDemo, onRegistered }) {
   const th = {
     overlay: 'fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm',
     modal:   isDark ? 'bg-[#0f172a] border border-white/10 rounded-2xl w-full max-w-lg p-6 shadow-2xl' : 'bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 shadow-2xl',
@@ -45,10 +45,11 @@ function OnboardModal({ isDark, onClose, bankId }) {
   }
 
   const [form, setForm] = useState({
-    name: '', ifsc_prefix: '', sponsor_account: '', contact: '', daily_limit: '', risk_level: 'LOW',
+    name: '', ifsc_prefix: '', micr_prefix: '', sponsor_account: '', contact: '', daily_limit: '', risk_level: 'LOW',
   })
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState(null)
+  const [newId, setNewId] = useState(null)
 
   const registerMutation = useMutation({
     mutationFn: async () => {
@@ -59,7 +60,7 @@ function OnboardModal({ isDark, onClose, bankId }) {
         body: JSON.stringify({
           bank_name: form.name,
           ifsc_prefix: form.ifsc_prefix,
-          micr_prefix: form.ifsc_prefix,
+          micr_prefix: isDemo ? form.ifsc_prefix : form.micr_prefix,
           sponsor_account_number: form.sponsor_account,
           contact_email: form.contact,
           daily_presentment_limit: parseInt(form.daily_limit) || 1000,
@@ -74,9 +75,11 @@ function OnboardModal({ isDark, onClose, bankId }) {
       }
       return res.json()
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      setNewId(data.sub_member_id)
       setSubmitted(true)
-      setTimeout(onClose, 1500)
+      if (isDemo) setTimeout(onClose, 1500)
+      else onRegistered()
     },
     onError: (err) => {
       setSubmitError(err.message)
@@ -103,44 +106,45 @@ function OnboardModal({ isDark, onClose, bankId }) {
         {submitted ? (
           <div className="py-8 text-center">
             <div className="text-2xl mb-2">✓</div>
-            <p className={`text-sm font-medium ${th.heading}`}>{msg('UI_SUBMEMBERBANKS_ONBOARDING_REQUEST_SUBMITTED')}</p>
-            <p className={`text-xs mt-1 ${th.muted}`}>{msg('UI_SUBMEMBERBANKS_COMPLIANCE_REVIEW_WILL_BE_INITIATED')}</p>
+            <p className={`text-sm font-medium ${th.heading}`}>{isDemo ? msg('UI_SUBMEMBERBANKS_ONBOARDING_REQUEST_SUBMITTED') : msg('UI_SUBMEMBERBANKS_REGISTERED_TITLE')}</p>
+            <p className={`text-xs mt-1 ${th.muted}`}>{isDemo ? msg('UI_SUBMEMBERBANKS_COMPLIANCE_REVIEW_WILL_BE_INITIATED') : msg('UI_SUBMEMBERBANKS_REGISTERED_ID', { sub_member_id: newId })}</p>
+            {!isDemo && <button type="button" onClick={onClose} className={`mt-4 px-4 py-2 rounded-lg text-xs font-medium ${th.btn}`}>{msg('UI_SUBMEMBERBANKS_DONE')}</button>}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_BANK_NAME')}</label>
+                <label htmlFor="smb-name" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_BANK_NAME')}</label>
                 <input required className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                   placeholder={msg('UI_SUBMEMBERBANKS_E_G_JANATA_CO_OPERATIVE')}
-                  value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} />
+                  id="smb-name" value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} />
               </div>
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_IFSC_PREFIX')}</label>
+                <label htmlFor="smb-ifsc" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_IFSC_PREFIX')}</label>
                 <input required maxLength={4} className={`w-full rounded-lg border px-3 py-2 text-xs font-mono uppercase ${th.input}`}
                   placeholder={msg('UI_SUBMEMBERBANKS_E_G_JNCB')}
-                  value={form.ifsc_prefix} onChange={e => setForm(f => ({...f, ifsc_prefix: e.target.value.toUpperCase()}))} />
+                  id="smb-ifsc" value={form.ifsc_prefix} onChange={e => setForm(f => ({...f, ifsc_prefix: e.target.value.toUpperCase()}))} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_SPONSOR_ACCOUNT')}</label>
+                <label htmlFor="smb-sponsor" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_SPONSOR_ACCOUNT')}</label>
                 <input required className={`w-full rounded-lg border px-3 py-2 text-xs font-mono ${th.input}`}
                   placeholder={msg('UI_SUBMEMBERBANKS_SVCB00000001')}
-                  value={form.sponsor_account} onChange={e => setForm(f => ({...f, sponsor_account: e.target.value}))} />
+                  id="smb-sponsor" value={form.sponsor_account} onChange={e => setForm(f => ({...f, sponsor_account: e.target.value}))} />
               </div>
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_DAILY_CHEQUE_LIMIT')}</label>
+                <label htmlFor="smb-limit" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_DAILY_CHEQUE_LIMIT')}</label>
                 <input required type="number" min={1} className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                   placeholder="5000"
-                  value={form.daily_limit} onChange={e => setForm(f => ({...f, daily_limit: e.target.value}))} />
+                  id="smb-limit" value={form.daily_limit} onChange={e => setForm(f => ({...f, daily_limit: e.target.value}))} />
               </div>
             </div>
             <div>
-              <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_OPS_CONTACT_EMAIL')}</label>
+              <label htmlFor="smb-email" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_OPS_CONTACT_EMAIL')}</label>
               <input required type="email" className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                 placeholder="ops@subbank.coop"
-                value={form.contact} onChange={e => setForm(f => ({...f, contact: e.target.value}))} />
+                id="smb-email" value={form.contact} onChange={e => setForm(f => ({...f, contact: e.target.value}))} />
             </div>
             <div>
               <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_INITIAL_RISK_ASSESSMENT')}</label>
@@ -155,6 +159,14 @@ function OnboardModal({ isDark, onClose, bankId }) {
                 ))}
               </div>
             </div>
+            {!isDemo && (
+            <div>
+              <label htmlFor="smb-micr" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_MICR_PREFIX')}</label>
+              <input id="smb-micr" required inputMode="numeric" pattern="[0-9]{3,6}" maxLength={6} className={`w-full rounded-lg border px-3 py-2 text-xs font-mono ${th.input}`}
+                placeholder="400123"
+                value={form.micr_prefix} onChange={e => setForm(f => ({...f, micr_prefix: e.target.value.replace(/\D/g, '')}))} />
+            </div>
+            )}
             {submitError && (
               <div className="text-xs text-red-400 bg-red-900/20 border border-red-700/30 rounded-lg px-3 py-2">
                 {submitError}
@@ -164,7 +176,7 @@ function OnboardModal({ isDark, onClose, bankId }) {
               <button type="button" onClick={onClose} className={`px-4 py-2 rounded-lg text-xs font-medium ${th.cancel}`}>{msg('UI_COMMON_CANCEL')}</button>
               <button type="submit" disabled={registerMutation.isPending}
                 className={`px-4 py-2 rounded-lg text-xs font-medium disabled:opacity-40 ${th.btn}`}>
-                {registerMutation.isPending ? msg('UI_COMMON_SUBMITTING') : msg('UI_SUBMEMBERBANKS_SUBMIT_FOR_COMPLIANCE_REVIEW')}
+                {registerMutation.isPending ? msg('UI_COMMON_SUBMITTING') : isDemo ? msg('UI_SUBMEMBERBANKS_SUBMIT_FOR_COMPLIANCE_REVIEW') : msg('UI_SUBMEMBERBANKS_REGISTER_BUTTON')}
               </button>
             </div>
           </form>
@@ -183,8 +195,11 @@ export default function CTSSubMemberBanks() {
   const [selected, setSelected] = useState(null)
   const [showAdd, setShowAdd] = useState(false)
 
-  const { subMembers: liveSmbs } = useSMBList({ pollEnabled: !isDemo && isSB })
-  const smbs = isDemo || !liveSmbs ? MOCK_SUB_MEMBERS : liveSmbs
+  const { subMembers: liveSmbs, error: listError, refetch } = useSMBList({ activeOnly: false, pollEnabled: !isDemo && isSB })
+  // Live shows only what the server holds; fields it does not keep show as a dash.
+  const smbs = isDemo ? MOCK_SUB_MEMBERS : (liveSmbs ?? []).map(s => ({
+    id: s.sub_member_id, name: s.bank_name, ifsc_prefix: s.ifsc_prefix, status: s.is_active ? 'ACTIVE' : 'SUSPENDED',
+  }))
 
   const th = {
     page:    isDark ? 'bg-transparent' : 'bg-slate-50',
@@ -216,7 +231,7 @@ export default function CTSSubMemberBanks() {
 
   return (
     <AppShell>
-      {showAdd && <OnboardModal isDark={isDark} onClose={() => setShowAdd(false)} />}
+      {showAdd && <OnboardModal isDark={isDark} isDemo={isDemo} onRegistered={refetch} onClose={() => setShowAdd(false)} />}
       <div className={`flex-1 overflow-y-auto ${th.page} px-6 py-5`}>
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
@@ -237,7 +252,7 @@ export default function CTSSubMemberBanks() {
           {[
             { label: msg('UI_SUBMEMBERBANKS_TOTAL_SUB_MEMBERS'), value: smbs.length },
             { label: msg('UI_COMMON_ACTIVE'), value: smbs.filter(s => s.status === 'ACTIVE').length },
-            { label: msg('UI_SMBREGISTRY_CHEQUES_TODAY'), value: smbs.reduce((a, s) => a + (s.cheques_today ?? 0), 0).toLocaleString() },
+            { label: msg('UI_SMBREGISTRY_CHEQUES_TODAY'), value: isDemo ? smbs.reduce((a, s) => a + (s.cheques_today ?? 0), 0).toLocaleString() : '—' },
             { label: msg('UI_SUBMEMBERBANKS_SUSPENDED'), value: smbs.filter(s => s.status === 'SUSPENDED').length },
           ].map(({ label, value }) => (
             <div key={label} className={`rounded-xl border px-4 py-3 ${th.card}`}>
@@ -246,6 +261,8 @@ export default function CTSSubMemberBanks() {
             </div>
           ))}
         </div>
+
+        {!isDemo && listError && <div className="mb-3 text-xs text-red-400">{msg('UI_SUBMEMBERBANKS_LIST_FAILED')}</div>}
 
         {/* Table */}
         <div className={`rounded-xl border overflow-hidden ${th.card}`}>
@@ -262,10 +279,10 @@ export default function CTSSubMemberBanks() {
                 <tr key={sm.id} className={`border-b cursor-pointer transition-colors ${th.row}`} onClick={() => setSelected(sm)}>
                   <td className={`px-4 py-3 font-medium ${th.heading}`}>{sm.name}</td>
                   <td className={`px-4 py-3 font-mono ${th.body}`}>{sm.ifsc_prefix}</td>
-                  <td className={`px-4 py-3 ${th.body}`}>{msg('UI_SUBMEMBERBANKS_DAY', { daily_limit: sm.daily_limit.toLocaleString() })}</td>
-                  <td className={`px-4 py-3 ${th.body}`}>{sm.cheques_today}</td>
+                  <td className={`px-4 py-3 ${th.body}`}>{sm.daily_limit == null ? '—' : msg('UI_SUBMEMBERBANKS_DAY', { daily_limit: sm.daily_limit.toLocaleString() })}</td>
+                  <td className={`px-4 py-3 ${th.body}`}>{sm.cheques_today ?? '—'}</td>
                   <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${RISK[sm.risk_level]}`}>{sm.risk_level}</span>
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${RISK[sm.risk_level]}`}>{sm.risk_level ?? '—'}</span>
                   </td>
                   <td className="px-4 py-3">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sm.status === 'ACTIVE' ? (isDark ? 'bg-emerald-900/40 text-emerald-300' : 'bg-emerald-100 text-emerald-700') : (isDark ? 'bg-red-900/40 text-red-300' : 'bg-red-100 text-red-700')}`}>
@@ -299,7 +316,7 @@ export default function CTSSubMemberBanks() {
               ].map(([label, val]) => (
                 <div key={label}>
                   <div className={th.muted}>{label}</div>
-                  <div className={`font-medium mt-0.5 ${th.heading}`}>{val}</div>
+                  <div className={`font-medium mt-0.5 ${th.heading}`}>{val ?? '—'}</div>
                 </div>
               ))}
             </div>

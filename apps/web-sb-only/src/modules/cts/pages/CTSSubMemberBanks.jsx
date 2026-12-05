@@ -19,11 +19,12 @@ function OnboardModal({ isDark, onClose, bankId }) {
   }
 
   const [form, setForm] = useState({
-    name: '', ifsc_prefix: '', sponsor_account: '', contact: '',
+    name: '', ifsc_prefix: '', micr_prefix: '', sponsor_account: '', contact: '',
     daily_limit: '', risk_level: 'LOW',
   })
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState(null)
+  const [newId, setNewId] = useState(null)
 
   const registerMutation = useMutation({
     mutationFn: async () => {
@@ -34,7 +35,7 @@ function OnboardModal({ isDark, onClose, bankId }) {
         body: JSON.stringify({
           bank_name: form.name,
           ifsc_prefix: form.ifsc_prefix,
-          micr_prefix: form.ifsc_prefix,
+          micr_prefix: form.micr_prefix,
           sponsor_account_number: form.sponsor_account,
           contact_email: form.contact,
           daily_presentment_limit: parseInt(form.daily_limit) || 1000,
@@ -49,9 +50,9 @@ function OnboardModal({ isDark, onClose, bankId }) {
       }
       return res.json()
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
+      setNewId(data.sub_member_id)
       setSubmitted(true)
-      setTimeout(onClose, 1500)
     },
     onError: (err) => {
       setSubmitError(err.message)
@@ -78,44 +79,45 @@ function OnboardModal({ isDark, onClose, bankId }) {
         {submitted ? (
           <div className="py-8 text-center">
             <div className="text-2xl mb-2">✓</div>
-            <p className={`text-sm font-medium ${th.heading}`}>{msg('UI_SUBMEMBERBANKS_ONBOARDING_REQUEST_SUBMITTED_2')}</p>
-            <p className={`text-xs mt-1 ${th.muted}`}>{msg('UI_SUBMEMBERBANKS_COMPLIANCE_REVIEW_WILL_BE_INITIATED_2')}</p>
+            <p className={`text-sm font-medium ${th.heading}`}>{msg('UI_SUBMEMBERBANKS_REGISTERED_TITLE')}</p>
+            <p className={`text-xs mt-1 ${th.muted}`}>{msg('UI_SUBMEMBERBANKS_REGISTERED_ID', { sub_member_id: newId })}</p>
+            <button type="button" onClick={onClose} className={`mt-4 px-4 py-2 rounded-lg text-xs font-medium ${th.btn}`}>{msg('UI_SUBMEMBERBANKS_DONE')}</button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_BANK_NAME_3')}</label>
+                <label htmlFor="smb-name" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_BANK_NAME_3')}</label>
                 <input required className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                   placeholder={msg('UI_SUBMEMBERBANKS_E_G_JANATA_CO_OPERATIVE_2')}
-                  value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} />
+                  id="smb-name" value={form.name} onChange={e => setForm(f => ({...f, name: e.target.value}))} />
               </div>
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_IFSC_PREFIX_3')}</label>
+                <label htmlFor="smb-ifsc" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_IFSC_PREFIX_3')}</label>
                 <input required maxLength={4} className={`w-full rounded-lg border px-3 py-2 text-xs font-mono uppercase ${th.input}`}
                   placeholder={msg('UI_SUBMEMBERBANKS_E_G_JNCB_2')}
-                  value={form.ifsc_prefix} onChange={e => setForm(f => ({...f, ifsc_prefix: e.target.value.toUpperCase()}))} />
+                  id="smb-ifsc" value={form.ifsc_prefix} onChange={e => setForm(f => ({...f, ifsc_prefix: e.target.value.toUpperCase()}))} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_SPONSOR_ACCOUNT_2')}</label>
+                <label htmlFor="smb-sponsor" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_SPONSOR_ACCOUNT_2')}</label>
                 <input required className={`w-full rounded-lg border px-3 py-2 text-xs font-mono ${th.input}`}
                   placeholder="SVCB00000001"
-                  value={form.sponsor_account} onChange={e => setForm(f => ({...f, sponsor_account: e.target.value}))} />
+                  id="smb-sponsor" value={form.sponsor_account} onChange={e => setForm(f => ({...f, sponsor_account: e.target.value}))} />
               </div>
               <div>
-                <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_DAILY_CHEQUE_LIMIT_2')}</label>
+                <label htmlFor="smb-limit" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_DAILY_CHEQUE_LIMIT_2')}</label>
                 <input required type="number" min={1} className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                   placeholder="5000"
-                  value={form.daily_limit} onChange={e => setForm(f => ({...f, daily_limit: e.target.value}))} />
+                  id="smb-limit" value={form.daily_limit} onChange={e => setForm(f => ({...f, daily_limit: e.target.value}))} />
               </div>
             </div>
             <div>
-              <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_OPS_CONTACT_EMAIL_2')}</label>
+              <label htmlFor="smb-email" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_OPS_CONTACT_EMAIL_2')}</label>
               <input required type="email" className={`w-full rounded-lg border px-3 py-2 text-xs ${th.input}`}
                 placeholder="ops@subbank.coop"
-                value={form.contact} onChange={e => setForm(f => ({...f, contact: e.target.value}))} />
+                id="smb-email" value={form.contact} onChange={e => setForm(f => ({...f, contact: e.target.value}))} />
             </div>
             <div>
               <label className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_INITIAL_RISK_ASSESSMENT_2')}</label>
@@ -130,6 +132,12 @@ function OnboardModal({ isDark, onClose, bankId }) {
                 ))}
               </div>
             </div>
+            <div>
+              <label htmlFor="smb-micr" className={`block mb-1 ${th.label}`}>{msg('UI_SUBMEMBERBANKS_MICR_PREFIX')}</label>
+              <input id="smb-micr" required inputMode="numeric" pattern="[0-9]{3,6}" maxLength={6} className={`w-full rounded-lg border px-3 py-2 text-xs font-mono ${th.input}`}
+                placeholder="400123"
+                value={form.micr_prefix} onChange={e => setForm(f => ({...f, micr_prefix: e.target.value.replace(/\D/g, '')}))} />
+            </div>
             {submitError && (
               <div className="text-xs text-red-400 bg-red-900/20 border border-red-700/30 rounded-lg px-3 py-2">
                 {submitError}
@@ -139,7 +147,7 @@ function OnboardModal({ isDark, onClose, bankId }) {
               <button type="button" onClick={onClose} className={`px-4 py-2 rounded-lg text-xs font-medium ${th.cancel}`}>{msg('UI_COMMON_CANCEL_2')}</button>
               <button type="submit" disabled={registerMutation.isPending}
                 className={`px-4 py-2 rounded-lg text-xs font-medium disabled:opacity-40 ${th.btn}`}>
-                {registerMutation.isPending ? msg('UI_OPERATIONSCONFIG_SUBMITTING') : msg('UI_SUBMEMBERBANKS_SUBMIT_FOR_COMPLIANCE_REVIEW_2')}
+                {registerMutation.isPending ? msg('UI_OPERATIONSCONFIG_SUBMITTING') : msg('UI_SUBMEMBERBANKS_REGISTER_BUTTON')}
               </button>
             </div>
           </form>

@@ -20409,6 +20409,48 @@ UI_SUBMEMBERBANKS_IFSC_PREFIX:
   en: "IFSC Prefix *"
   hi: ""
 
+UI_SUBMEMBERBANKS_MICR_PREFIX:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "MICR Prefix *"
+  hi: ""
+
+UI_SUBMEMBERBANKS_REGISTER_BUTTON:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Register Sub-Member"
+  hi: ""
+
+UI_SUBMEMBERBANKS_REGISTERED_TITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sub-member bank registered"
+  hi: ""
+
+UI_SUBMEMBERBANKS_REGISTERED_ID:
+  severity: INFO
+  surface: [UI]
+  variables: [sub_member_id]
+  en: "Sub-Member ID: {sub_member_id}. Note it down; vault sync is needed before the first clearing session."
+  hi: ""
+
+UI_SUBMEMBERBANKS_DONE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Done"
+  hi: ""
+
+UI_SUBMEMBERBANKS_LIST_FAILED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The list of sub-member banks could not be loaded."
+  hi: ""
+
 UI_SUBMEMBERBANKS_E_G_JNCB:
   severity: INFO
   surface: [UI]
@@ -26474,6 +26516,13 @@ API_SOFT_HOLD_THRESHOLD_MUST_BE:
   surface: [UI]
   variables: []
   en: "soft_hold_threshold must be greater than return_rate_threshold"
+  hi: ""
+
+API_SUB_MEMBER_ALREADY_REGISTERED:
+  severity: WARN
+  surface: [UI]
+  variables: [micr_prefix]
+  en: "A sub-member bank with MICR prefix '{micr_prefix}' or the same ID is already registered. Nothing was changed."
   hi: ""
 
 API_SUB_MEMBER_BANK_REGISTERED_UNDER:

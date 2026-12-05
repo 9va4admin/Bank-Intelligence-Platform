@@ -12,12 +12,13 @@ Routes:
   GET  /v1/cts/smb/reports                 — per-SMB performance aggregates (SB only)
 """
 import time as _time
+import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from apps.api.schemas.types import IsoTimestamp, OptIsoTimestamp
 
 from apps.api.routers.cts_deps import (
@@ -41,10 +42,10 @@ _SMB_LEDGERS_ROLES = {"ops_manager", "bank_it_admin", "compliance_officer"}
 
 class SMBRegistration(BaseModel):
     model_config = ConfigDict(frozen=True)
-    sub_member_id: str
+    sub_member_id: Optional[str] = None      # generated when not given
     bank_name: str
-    sponsor_bank_id: str
-    micr_prefix: str
+    sponsor_bank_id: Optional[str] = None    # ignored: always the signed-in sponsor bank
+    micr_prefix: str = Field(pattern=r"^\d{3,6}$")
     ifsc_prefix: str
     return_rate_threshold: float = 0.15
     soft_hold_threshold: float = 0.25
@@ -315,6 +316,18 @@ async def _smb_forwarding_log(bank_id: str, sub_member_id: str, limit: int, db) 
     return SMBForwardingLogResponse(items=items, total=len(items), sub_member_id=sub_member_id)
 
 
+_SQL_SMB_TAKEN = """
+    SELECT sub_member_id FROM cts.sub_member_banks
+    WHERE (bank_id = $1 AND micr_prefix = $2 AND is_active) OR sub_member_id = $3
+    LIMIT 1
+"""
+
+
+def _new_sub_member_id(ifsc_prefix: str) -> str:
+    stem = "".join(c for c in ifsc_prefix.lower() if c.isalnum())[:4] or "smb"
+    return f"{stem}-{uuid.uuid4().hex[:8]}"
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -355,11 +368,20 @@ async def register_sub_member(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=get_message("API_SOFT_HOLD_THRESHOLD_MUST_BE"),
         )
-    log.info("smb.register", bank_id=bank_id, sub_member_id=body.sub_member_id, micr_prefix=body.micr_prefix)
     db = getattr(request.app.state, "db_pool_cts", None)
-    if db is not None:
-        try:
-            async with db.acquire() as conn:
+    if db is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("PLATFORM_DB_UNAVAILABLE"))
+    sub_member_id = body.sub_member_id or _new_sub_member_id(body.ifsc_prefix)
+    log.info("smb.register", bank_id=bank_id, sub_member_id=sub_member_id, micr_prefix=body.micr_prefix)
+    try:
+        async with db.acquire() as conn:
+            async with conn.transaction():
+                # A repeated submission would otherwise create a second record under a new ID.
+                if await conn.fetchrow(_SQL_SMB_TAKEN, bank_id, body.micr_prefix, sub_member_id):
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=get_message("API_SUB_MEMBER_ALREADY_REGISTERED", micr_prefix=body.micr_prefix),
+                    )
                 _empty_enc = b""
                 await conn.execute(
                     """
@@ -368,9 +390,8 @@ async def register_sub_member(
                          ifsc_prefix, branch_manager_email_enc, ops_head_email_enc,
                          gm_email_enc, return_rate_threshold, soft_hold_threshold)
                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-                    ON CONFLICT (sub_member_id) DO NOTHING
                     """,
-                    body.sub_member_id, bank_id, body.bank_name, body.sponsor_bank_id,
+                    sub_member_id, bank_id, body.bank_name, bank_id,
                     body.micr_prefix, body.ifsc_prefix,
                     _empty_enc, _empty_enc, _empty_enc,
                     body.return_rate_threshold, body.soft_hold_threshold,
@@ -380,19 +401,20 @@ async def register_sub_member(
                     INSERT INTO cts.micr_prefix_routing
                         (bank_id, micr_prefix, sub_member_id, effective_from, created_by)
                     VALUES ($1,$2,$3,$4,$5)
-                    ON CONFLICT DO NOTHING
                     """,
-                    bank_id, body.micr_prefix, body.sub_member_id,
+                    bank_id, body.micr_prefix, sub_member_id,
                     date.today(), ctx.user_id,
                 )
-        except Exception as exc:
-            log.error("smb.register.db_failed", bank_id=bank_id, error=str(exc))
-            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("PLATFORM_DB_UNAVAILABLE")) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error("smb.register.db_failed", bank_id=bank_id, error=str(exc))
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("PLATFORM_DB_UNAVAILABLE")) from exc
     return SMBRegistrationResponse(
-        sub_member_id=body.sub_member_id,
+        sub_member_id=sub_member_id,
         status="REGISTERED",
         message=(
-            get_message("API_SUB_MEMBER_BANK_REGISTERED_UNDER", sub_member_id=body.sub_member_id, bank_id=bank_id, micr_prefix=body.micr_prefix)
+            get_message("API_SUB_MEMBER_BANK_REGISTERED_UNDER", sub_member_id=sub_member_id, bank_id=bank_id, micr_prefix=body.micr_prefix)
         ),
     )
 

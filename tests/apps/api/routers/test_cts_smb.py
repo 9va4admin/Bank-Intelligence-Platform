@@ -118,9 +118,13 @@ class TestSMBRegister:
         "soft_hold_threshold": 0.25,
     }
 
-    def test_sb_no_db_returns_201(self):
-        client = TestClient(_make_app(db_pool=None))
-        r = client.post("/v1/cts/smb", json=self._payload)
+    def test_a_given_id_is_kept(self):
+        conn = MagicMock(fetchrow=AsyncMock(return_value=None), execute=AsyncMock())
+        conn.transaction.return_value = MagicMock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False))
+        db = MagicMock()
+        db.acquire.return_value = MagicMock(__aenter__=AsyncMock(return_value=conn),
+                                            __aexit__=AsyncMock(return_value=False))
+        r = TestClient(_make_app(db_pool=db)).post("/v1/cts/smb", json=self._payload)
         assert r.status_code == 201
         body = r.json()
         assert body["status"] == "REGISTERED"
@@ -139,8 +143,9 @@ class TestSMBRegister:
         assert r.status_code == 422
 
     def test_db_error_returns_503(self):
-        conn_mock = AsyncMock()
+        conn_mock = MagicMock(fetchrow=AsyncMock(return_value=None))
         conn_mock.execute = AsyncMock(side_effect=Exception("db down"))
+        conn_mock.transaction.return_value = MagicMock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False))
         ctx_mgr = MagicMock()
         ctx_mgr.__aenter__ = AsyncMock(return_value=conn_mock)
         ctx_mgr.__aexit__ = AsyncMock(return_value=False)
