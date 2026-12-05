@@ -65,7 +65,7 @@ describe('CTSOpsDashboard downloads', () => {
     await waitFor(() => expect(clicked.length).toBe(1))
 
     const downloadCall = fetchMock.mock.calls.find((c) => String(c[0]).includes('/download/'))
-    expect(String(downloadCall[0])).toMatch(/\/api\/v1\/cts\/sessions\/[^/]+\/download\/mis$/)
+    expect(String(downloadCall[0])).toMatch(/^\/v1\/cts\/sessions\/[^/]+\/download\/mis$/)
     expect(created[0]).toBeInstanceOf(Blob)
     expect(clicked[0].name).toBe('MIS_KBL_TODAY.csv')
     document.createElement.mockRestore()

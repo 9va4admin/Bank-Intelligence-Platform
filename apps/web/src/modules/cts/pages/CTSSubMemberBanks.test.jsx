@@ -1,9 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { ThemeProvider } from '../../../shared/theme/ThemeContext'
 import { PageHeaderProvider } from '../../../shared/layout/PageHeaderContext'
 import CTSSubMemberBanks from './CTSSubMemberBanks'
+
+// These sample rows come from the bank configuration. Pick the preset with three sample sub-members, whatever this machine's .env.local selects.
+vi.hoisted(() => vi.stubEnv('VITE_BANK_ID', 'central-bank-of-india'))
 
 function renderPage() {
   return render(

@@ -100,7 +100,7 @@ export default function CTSHoldQueue() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['cts-holds', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/cts/holds', { credentials: 'include' })
+      const res = await fetch('/v1/cts/holds', { credentials: 'include' })
       if (!res.ok) throw new Error(msg('UI_HOLDQUEUE_FAILED_TO_LOAD_HOLDS_2'))
       return res.json()
     },
@@ -111,7 +111,7 @@ export default function CTSHoldQueue() {
 
   const releaseMutation = useMutation({
     mutationFn: async (instrumentId) => {
-      const res = await fetch(`/api/v1/cts/holds/${instrumentId}/release`, {
+      const res = await fetch(`/v1/cts/holds/${instrumentId}/release`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

@@ -5,8 +5,8 @@
  * (ops_manager only) or change the allocation_mode config key via a quick-action
  * link to the config page.
  *
- * Real data: GET /api/v1/cts/allocation/status (refetches every 30s).
- * Force-release: DELETE /api/v1/cts/review/{instrument_id}/claim.
+ * Real data: GET /v1/cts/allocation/status (refetches every 30s).
+ * Force-release: DELETE /v1/cts/review/{instrument_id}/claim.
  * Roles: ops_manager, bank_it_admin.
  */
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -58,7 +58,7 @@ export default function CTSAllocationAdmin() {
   const { data: statusData, isLoading, isError, dataUpdatedAt } = useQuery({
     queryKey: ['allocation-status', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/cts/allocation/status', { credentials: 'include' })
+      const res = await fetch('/v1/cts/allocation/status', { credentials: 'include' })
       if (!res.ok) throw new Error(msg('UI_ALLOCATIONADMIN_FAILED_TO_LOAD_ALLOCATION_STATUS_2'))
       return res.json()
     },
@@ -66,23 +66,12 @@ export default function CTSAllocationAdmin() {
     staleTime: 10_000,
   })
 
-  // --- config query for current allocation_mode ---
-  const { data: cfgData } = useQuery({
-    queryKey: ['cts-config-alloc-mode', bankId],
-    queryFn: async () => {
-      const res = await fetch('/api/v1/admin/config/keys?prefix=allocation', { credentials: 'include' })
-      if (!res.ok) return {}
-      return res.json()
-    },
-    staleTime: 30_000,
-  })
-
-  const allocationMode = cfgData?.allocation_mode ?? '—'
+  const allocationMode = statusData?.allocation_mode ?? '—'
 
   // --- force-release mutation ---
   const releaseMutation = useMutation({
     mutationFn: async (instrumentId) => {
-      const res = await fetch(`/api/v1/cts/review/${instrumentId}/claim`, {
+      const res = await fetch(`/v1/cts/review/${instrumentId}/claim`, {
         method: 'DELETE',
         credentials: 'include',
       })

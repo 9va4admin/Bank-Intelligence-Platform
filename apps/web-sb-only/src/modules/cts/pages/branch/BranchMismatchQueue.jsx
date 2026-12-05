@@ -118,7 +118,7 @@ export default function BranchMismatchQueue() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['branch-mismatches', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/cts/mismatches', { credentials: 'include' })
+      const res = await fetch('/v1/cts/mismatches', { credentials: 'include' })
       if (!res.ok) throw new Error(msg('UI_BRANCHMISMATCHQUEUE_FAILED_TO_LOAD_MISMATCHES_2'))
       return res.json()
     },
@@ -129,7 +129,7 @@ export default function BranchMismatchQueue() {
 
   const resolveMutation = useMutation({
     mutationFn: async ({ mismatchId, action, note }) => {
-      const res = await fetch(`/api/v1/cts/mismatches/${mismatchId}/resolve`, {
+      const res = await fetch(`/v1/cts/mismatches/${mismatchId}/resolve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

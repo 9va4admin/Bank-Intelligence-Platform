@@ -86,7 +86,7 @@ export default function BranchScanMonitor() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['scan-monitor', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/cts/scan-monitor/recent?limit=50', { credentials: 'include' })
+      const res = await fetch('/v1/cts/scan-monitor/recent?limit=50', { credentials: 'include' })
       if (!res.ok) throw new Error(msg('UI_BRANCHSCANMONITOR_FAILED_TO_LOAD_SCAN_EVENTS_2'))
       return res.json()
     },

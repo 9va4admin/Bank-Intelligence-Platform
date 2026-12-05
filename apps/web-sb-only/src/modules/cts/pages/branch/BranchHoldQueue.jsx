@@ -164,7 +164,7 @@ export default function BranchHoldQueue() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['branch-holds', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/cts/holds', { credentials: 'include' })
+      const res = await fetch('/v1/cts/holds', { credentials: 'include' })
       if (!res.ok) throw new Error(msg('UI_HOLDQUEUE_FAILED_TO_LOAD_HOLDS_2'))
       return res.json()
     },
@@ -175,7 +175,7 @@ export default function BranchHoldQueue() {
 
   const recMutation = useMutation({
     mutationFn: async ({ instrumentId, note, rec }) => {
-      const res = await fetch(`/api/v1/cts/holds/${instrumentId}/recommendation`, {
+      const res = await fetch(`/v1/cts/holds/${instrumentId}/recommendation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

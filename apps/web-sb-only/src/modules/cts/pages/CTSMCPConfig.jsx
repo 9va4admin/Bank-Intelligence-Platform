@@ -464,7 +464,7 @@ export default function CTSMCPConfig() {
   const { data: connData } = useQuery({
     queryKey: ['mcp-connections', bankId],
     queryFn: async () => {
-      const res = await fetch('/api/v1/admin/mcp-connections/', { credentials: 'include' })
+      const res = await fetch('/v1/admin/mcp-connections/', { credentials: 'include' })
       if (!res.ok) throw new Error(uiMsg('UI_MCPCONFIG_FAILED_TO_LOAD_CONNECTIONS_2'))
       return res.json()
     },
@@ -476,8 +476,8 @@ export default function CTSMCPConfig() {
   const saveMutation = useMutation({
     mutationFn: async (form) => {
       const url = editRow
-        ? `/api/v1/admin/mcp-connections/${encodeURIComponent(editRow.id)}`
-        : '/api/v1/admin/mcp-connections/'
+        ? `/v1/admin/mcp-connections/${encodeURIComponent(editRow.id)}`
+        : '/v1/admin/mcp-connections/'
       const res = await fetch(url, {
         method: editRow ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -500,7 +500,7 @@ export default function CTSMCPConfig() {
 
   const testMutation = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`/api/v1/admin/mcp-connections/${encodeURIComponent(id)}/test`, {
+      const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}/test`, {
         method: 'POST', credentials: 'include',
       })
       if (!res.ok) throw new Error(uiMsg('UI_MCPCONFIG_TEST_REQUEST_FAILED_2'))
@@ -529,7 +529,7 @@ export default function CTSMCPConfig() {
 
   const syncMutation = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`/api/v1/admin/mcp-connections/${encodeURIComponent(id)}/sync`, {
+      const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}/sync`, {
         method: 'POST', credentials: 'include',
       })
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || uiMsg('UI_MCPCONFIG_SYNC_TRIGGER_FAILED_2')) }
@@ -553,7 +553,7 @@ export default function CTSMCPConfig() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id) => {
-      const res = await fetch(`/api/v1/admin/mcp-connections/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}`, {
         method: 'DELETE', credentials: 'include',
       })
       if (!res.ok) throw new Error(uiMsg('UI_MCPCONFIG_DELETE_FAILED_2'))
