@@ -276,7 +276,14 @@ class BoundCTSActivities:
     @activity.defn(name="lookup_pps")
     async def lookup_pps(self, inp: PPSActivityInput):
         from modules.cts.workflows.activities.pps import lookup_pps as _real
-        return await _real(inp, vault=self._pps_vault)
+        from modules.cts import vault_misses
+        vault = vault_misses.Watched(self._pps_vault)
+        result = await _real(inp, vault=vault)
+        if vault_misses.is_miss(vault.miss_reason, getattr(result, "outcome", "")):
+            await vault_misses.record(self._db_pool, bank_id=inp.bank_id, instrument_id=inp.instrument_id,
+                                      account_number=inp.account_number, vault_type="PPS", reason=vault.miss_reason,
+                                      routed_to=result.outcome)
+        return result
 
     @activity.defn(name="detect_signatures")
     async def detect_signatures(self, inp):
@@ -314,6 +321,11 @@ class BoundCTSActivities:
         # Provenance: say whether match_score came from a trained signature model. The generic ImageNet
         # stand-in is not one (measured: it accepts 53% of impostor pairs at the 0.85 threshold).
         em = self._embedding_model
+        from modules.cts import vault_misses
+        if vault_misses.is_miss(getattr(result, "miss_reason", None), getattr(result, "outcome", "")):
+            await vault_misses.record(self._db_pool, bank_id=inp.bank_id, instrument_id=inp.instrument_id,
+                                      account_number=inp.account_number, vault_type="SIGNATURE",
+                                      reason=result.miss_reason, routed_to=result.outcome)
         if not hasattr(result, "model_copy"):
             return result
         return result.model_copy(update={

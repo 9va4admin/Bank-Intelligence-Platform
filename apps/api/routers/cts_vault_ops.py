@@ -380,8 +380,14 @@ async def get_vault_misses(
     Returns today's vault miss events. Accounts shown as ****last4 only.
     """
     bank_id = ctx.bank_id
-    from datetime import date as _date
-    date_str = date or _date.today().isoformat()
+    from datetime import date as _date, datetime, timedelta
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo("Asia/Kolkata")       # "today" is the bank's day, not the server's
+    date_str = date or datetime.now(zone).date().isoformat()
+    try:
+        starts = datetime.combine(_date.fromisoformat(date_str), datetime.min.time(), tzinfo=zone)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=get_message("API_REPORT_BAD_DATES")) from None
 
     db = getattr(request.app.state, "db_pool_cts", None)
     if db is None:
@@ -395,17 +401,18 @@ async def get_vault_misses(
                 account_last4,
                 vault_type,
                 miss_reason,
-                'HUMAN_REVIEW' AS routed_to,
+                routed_to,
                 event_time::text
             FROM cts.vault_miss_events
-            WHERE bank_id = $1 AND event_time::date = $2::date
+            WHERE bank_id = $1 AND event_time >= $2 AND event_time < $3
             ORDER BY event_time DESC
-            LIMIT $3
+            LIMIT $4
             """,
-            bank_id, date_str, limit,
+            bank_id, starts, starts + timedelta(days=1), limit,
         )
-    except Exception:
-        rows = []
+    except Exception as exc:  # an empty list would read as "no misses today"
+        log.error("cts.vault_misses.query_failed", bank_id=bank_id, error=type(exc).__name__)
+        raise HTTPException(status_code=503, detail=get_message("API_REPORT_UNAVAILABLE")) from None
 
     misses = [
         VaultMissEvent(

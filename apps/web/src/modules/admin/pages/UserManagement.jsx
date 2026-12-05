@@ -32,7 +32,7 @@ async function apiFetch(path, opts = {}) {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const SB_ROLES = ['ops_reviewer', 'fraud_analyst', 'ops_manager', 'bank_it_admin', 'compliance_officer', 'rbi_examiner', 'ml_engineer', 'smb_it_admin']
+const SB_ROLES = ['ops_reviewer', 'fraud_analyst', 'ops_manager', 'bank_it_admin', 'compliance_officer', 'rbi_examiner', 'ml_engineer', 'smb_it_admin', 'branch_manager']
 const SMB_ROLES = ['smb_admin', 'smb_editor', 'smb_viewer']
 const PERMISSION_LEVELS = ['ADMIN', 'EDIT', 'READ_ONLY']
 
@@ -70,6 +70,7 @@ const ROLE_LABELS = {
   rbi_examiner:       'RBI Examiner',
   ml_engineer:        'ML Engineer',
   smb_it_admin:       'SMB IT Admin',
+  branch_manager:     'Branch Manager',
   smb_admin:          'SMB Admin',
   smb_editor:         'SMB Editor',
   smb_viewer:         'SMB Viewer',
@@ -97,6 +98,7 @@ const ROLE_COLORS_D = {
   rbi_examiner:       'bg-red-900/50 text-red-300 border-red-700/30',
   ml_engineer:        'bg-cyan-900/50 text-cyan-300 border-cyan-700/30',
   smb_it_admin:       'bg-teal-900/50 text-teal-300 border-teal-700/30',
+  branch_manager:     'bg-indigo-900/50 text-indigo-300 border-indigo-700/30',
   smb_admin:          'bg-emerald-900/50 text-emerald-300 border-emerald-700/30',
   smb_editor:         'bg-blue-900/50 text-blue-300 border-blue-700/30',
   smb_viewer:         'bg-slate-800 text-slate-400 border-white/10',
@@ -110,6 +112,7 @@ const ROLE_COLORS_L = {
   rbi_examiner:       'bg-red-100 text-red-700 border-red-300',
   ml_engineer:        'bg-cyan-100 text-cyan-700 border-cyan-300',
   smb_it_admin:       'bg-teal-100 text-teal-700 border-teal-300',
+  branch_manager:     'bg-indigo-100 text-indigo-700 border-indigo-300',
   smb_admin:          'bg-emerald-100 text-emerald-700 border-emerald-300',
   smb_editor:         'bg-blue-100 text-blue-700 border-blue-300',
   smb_viewer:         'bg-slate-100 text-slate-500 border-slate-200',
@@ -277,6 +280,8 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
 
   const save = () => {
     const out = { ...form }
+    // only a reviewer is limited by processing unit; an empty value is refused by the server
+    if (out.role !== 'ops_reviewer' && !out.pu_id) out.pu_id = 'ALL'
     for (const [key] of ENGAGEMENT_FIELDS) if (form.role !== 'rbi_examiner' || !out[key]) delete out[key]
     onSave(out)
   }
@@ -290,6 +295,7 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
 
   const rolesForType = form.bank_type === 'SMB' ? SMB_ROLES : SB_ROLES
   const showPU = form.role === 'ops_reviewer'
+  const showBranches = showPU || form.role === 'branch_manager'
   const puChoices = usePUChoices()
 
   const body = isDark ? 'text-slate-300' : 'text-slate-700'
@@ -364,7 +370,7 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
           </Field>
         )}
 
-        {showPU && (
+        {showBranches && (
           <Field label={msg('AUTH_USER_BRANCHES_LABEL')} isDark={isDark} hint={msg('AUTH_USER_BRANCHES_HINT')}>
             <BranchPicker value={form.branch_ids} onChange={v => set('branch_ids', v)} isDark={isDark} />
           </Field>

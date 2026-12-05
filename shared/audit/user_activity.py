@@ -32,7 +32,8 @@ def safe_path(path: str) -> str:
 
 
 async def record(pool: Any, *, bank_id: str, user_id: str, role: str, session_id: str, kind: str, page: str,
-                 method: str = "", status_code: Optional[int] = None, detail: Optional[dict] = None) -> bool:
+                 method: str = "", status_code: Optional[int] = None, detail: Optional[dict] = None,
+                 visit_id: Optional[str] = None) -> bool:
     if pool is None:
         return False
     ip_address, user_agent = request_origin.origin()
@@ -40,9 +41,10 @@ async def record(pool: Any, *, bank_id: str, user_id: str, role: str, session_id
         async with pool.acquire() as conn:
             await conn.execute(
                 "INSERT INTO platform.user_activity (bank_id, user_id, role, session_id, kind, page, method, "
-                "status_code, detail, ip_address, user_agent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)",
+                "status_code, detail, ip_address, user_agent, visit_id) "
+                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12)",
                 bank_id, user_id, role, session_id, kind, safe_path(page), method or None, status_code,
-                json.dumps(detail) if detail else None, ip_address or None, user_agent or None)
+                json.dumps(detail) if detail else None, ip_address or None, user_agent or None, visit_id)
         return True
     except Exception as exc:  # noqa: BLE001 - losing a record must be loud, but must not stop the user's work
         log.error("user_activity.not_recorded", bank_id=bank_id, kind=kind, error=type(exc).__name__)

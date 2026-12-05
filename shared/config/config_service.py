@@ -140,6 +140,7 @@ _LAYER3_DEFAULTS: dict[str, Any] = {
     "cts.report_near_miss_minutes": 15,               # a filing this close to its deadline is reported as a near miss
     "cts.custody_branch_hold_days": 7,                # an original kept at its branch longer than this is flagged overdue for handover
     "cts.custody_retention_years": 10,                # how long central storage keeps an original before it may be disposed of (confirm with the bank)
+    "cts.activity_report_compliance_access": False,  # True: compliance officers may open the user activity report
     "cts.maker_checker_enabled": False,             # True: a reviewer's decision (the maker) goes to a checker before it is filed
     "cts.checker_review_timeout_minutes": 15,         # no checker in this time: the maker's decision is filed (never past the IET guard)
     "cts.cheque_validity_days": 90,
@@ -632,6 +633,7 @@ class ConfigService:
             "bucket_institution_account_types":  "cts.bucket_institution_account_types",
             "sip_review_timeout_minutes":        "cts.sip_review_timeout_minutes",
             "sip_iet_guard_minutes":             "cts.sip_iet_guard_minutes",
+            "activity_report_compliance_access": "cts.activity_report_compliance_access",
             "maker_checker_enabled":             "cts.maker_checker_enabled",
             "checker_review_timeout_minutes":    "cts.checker_review_timeout_minutes",
         }

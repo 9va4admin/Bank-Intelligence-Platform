@@ -59006,3 +59006,94 @@ UI_RPT_NEXT_PAGE:
   variables: []
   en: "Next page"
   hi: ""
+
+UI_RPT_T_USER_ACTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "User activity"
+  hi: ""
+
+UI_RPT_COL_TIME:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Time"
+  hi: ""
+
+UI_RPT_COL_ROLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Role"
+  hi: ""
+
+UI_RPT_COL_EVENT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Event"
+  hi: ""
+
+UI_RPT_COL_PAGE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Page"
+  hi: ""
+
+UI_RPT_COL_LEFT_AT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Left at"
+  hi: ""
+
+UI_RPT_COL_SECONDS_ON_PAGE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Seconds on page"
+  hi: ""
+
+UI_RPT_COL_DETAIL:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Detail"
+  hi: ""
+
+UI_RPT_COL_IP_ADDRESS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "IP address"
+  hi: ""
+
+UI_RPT_COL_BROWSER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Browser"
+  hi: ""
+
+UI_RPT_USER:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "User sign-in name"
+  hi: ""
+
+API_LETS_COMPLIANCE_OFFICERS_OPEN_THE_ACTIVITY_REPORT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "On: compliance officers can open the user activity report. Off: only IT administrators can."
+  hi: ""
+
+API_BRANCH_MANAGER_NEEDS_A_BRANCH:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Choose at least one branch for a branch manager."
+  hi: ""

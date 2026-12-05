@@ -221,6 +221,7 @@ layer3:
     sip_review_timeout_minutes: 15              # SIP hold (bank-wide): the system decision is filed if nobody acts
     sip_iet_guard_minutes: 10                   # never hold a system decision within this many minutes of its IET
     # Maker-checker: a reviewer's decision (the maker) is confirmed by a different person (the checker) before it is filed
+    activity_report_compliance_access: false    # true: compliance officers may open the user activity report
     maker_checker_enabled: false                # true: decisions go to the VAL bucket for a second person
     checker_review_timeout_minutes: 15          # no checker in this time: the maker's decision is filed (never past the IET guard)
     # Outward: session cut-off, who decides, outward buckets

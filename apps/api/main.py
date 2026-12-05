@@ -45,6 +45,7 @@ from apps.api.routers import cts_vault_ops
 from apps.api.routers import cts_admin_ops
 from apps.api.routers import cts_outward_data
 from apps.api.routers import cts_custody
+from apps.api.routers import activity as activity_router
 from apps.api.routers import cts_reports
 from apps.api.routers import cts_outward_core
 from apps.api.routers import cts_inward
@@ -577,6 +578,7 @@ app.add_middleware(AuthenticationMiddleware)
 
 # --- Routers ---
 app.include_router(auth_router.router_v1)
+app.include_router(activity_router.router_v1)
 app.include_router(audit.router_v1)
 app.include_router(admin.router_v1)
 app.include_router(notifications.router_v1)

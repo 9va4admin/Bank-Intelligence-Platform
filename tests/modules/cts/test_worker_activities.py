@@ -62,7 +62,8 @@ class TestBoundMethodDelegation:
         bound = _bound(pps_vault=fake_vault)
         with patch("modules.cts.workflows.activities.pps.lookup_pps", new=AsyncMock(return_value="RESULT")) as mock_real:
             result = await bound.lookup_pps("INPUT")
-        mock_real.assert_awaited_once_with("INPUT", vault=fake_vault)
+        assert mock_real.await_args.args == ("INPUT",)
+        assert mock_real.await_args.kwargs["vault"]._vault is fake_vault     # wrapped only to note why a lookup missed
         assert result == "RESULT"
 
     @pytest.mark.asyncio

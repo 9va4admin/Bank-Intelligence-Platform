@@ -77,6 +77,7 @@ _LAYER3_SCHEMA = [
     {'config_key': 'custody_branch_hold_days', 'layer': 'LAYER_3', 'default': '7', 'value_type': 'int', 'description': get_message("API_AN_ORIGINAL_KEPT_AT_ITS")},
     {'config_key': 'custody_retention_years', 'layer': 'LAYER_3', 'default': '10', 'value_type': 'int', 'description': get_message("API_YEARS_CENTRAL_STORAGE_KEEPS_AN")},
     {'config_key': 'outward_cutoff_guard_minutes', 'layer': 'LAYER_3', 'default': '10', 'value_type': 'int', 'description': get_message("API_A_STAGED_OUTWARD_DECISION_NO")},
+    {'config_key': 'activity_report_compliance_access', 'layer': 'LAYER_3', 'default': 'false', 'value_type': 'bool', 'description': get_message("API_LETS_COMPLIANCE_OFFICERS_OPEN_THE_ACTIVITY_REPORT")},
     {'config_key': 'maker_checker_enabled', 'layer': 'LAYER_3', 'default': 'false', 'value_type': 'bool', 'description': get_message("API_ON_A_REVIEWER_S_DECISION")},
     {'config_key': 'checker_review_timeout_minutes', 'layer': 'LAYER_3', 'default': '15', 'value_type': 'int', 'description': get_message("API_MAKER_CHECKER_IF_NO_CHECKER")},
     {'config_key': 'iet_minutes', 'layer': 'LAYER_3', 'default': '180', 'value_type': 'int', 'description': get_message("API_IET_WINDOW_IN_MINUTES_RBI")},

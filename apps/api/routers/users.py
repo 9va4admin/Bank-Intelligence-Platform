@@ -43,7 +43,7 @@ router_v1 = APIRouter(tags=["User Management v1"])
 
 _SB_ROLES = {
     "ops_reviewer", "fraud_analyst", "ops_manager",
-    "bank_it_admin", "compliance_officer", "rbi_examiner", "ml_engineer", "smb_it_admin",
+    "bank_it_admin", "compliance_officer", "rbi_examiner", "ml_engineer", "smb_it_admin", "branch_manager",
 }
 _SMB_ROLES = {"smb_admin", "smb_editor", "smb_viewer"}
 _VALID_ROLES = _SB_ROLES | _SMB_ROLES
@@ -59,6 +59,12 @@ async def _pu_is_valid(pool, bank_id: str, pu_id: str) -> bool:
                 "SELECT 1 FROM cts.processing_units WHERE bank_id = $1 AND pu_id = $2 AND is_active", bank_id, pu_id))
     except Exception:  # noqa: BLE001 - never block user admin on a lookup problem
         return True
+
+def _check_branches(role: str, branch_ids: list) -> None:
+    """A branch manager without a branch would see nothing, so the account is refused."""
+    if role == "branch_manager" and not branch_ids:
+        raise HTTPException(status_code=422, detail=get_message("API_BRANCH_MANAGER_NEEDS_A_BRANCH"))
+
 
 _VALID_BANK_TYPES = {"SB", "SMB"}
 _VALID_PERMISSION_LEVELS = {"ADMIN", "EDIT", "READ_ONLY"}
@@ -552,6 +558,7 @@ async def create_user(
     if body.bank_type == "SMB" and body.role in _SB_ROLES:
         raise HTTPException(status_code=422, detail=get_message("API_ROLE_IS_ONLY_VALID_FOR_2", role=body.role))
     _check_engagement(body.role, body.engagement_from, body.engagement_to, body.engagement_ends_on)
+    _check_branches(body.role, body.branch_ids)
     pool = getattr(request.app.state, "db_pool_cts", None)
     if not await _pu_is_valid(pool, admin["bank_id"], body.pu_id):
         raise HTTPException(status_code=422, detail=get_message("PLATFORM_PU_UNKNOWN_OR_ALL"))
@@ -662,6 +669,11 @@ async def update_user(
         if current is None:
             raise HTTPException(status_code=404, detail=get_message("API_USER_NOT_FOUND"))
         _check_engagement(body.role or current["role"], body.engagement_from, body.engagement_to, body.engagement_ends_on)
+    if body.role is not None or body.branch_ids is not None:
+        before = await _db_fetch_user(pool, user_id, admin["bank_id"]) if pool is not None else _MOCK_USERS.get(user_id)
+        if before is not None:
+            _check_branches(body.role or before["role"],
+                            body.branch_ids if body.branch_ids is not None else list(before.get("branch_ids") or []))
     if body.pu_id is not None and not await _pu_is_valid(pool, admin["bank_id"], body.pu_id):
         raise HTTPException(status_code=422, detail=get_message("PLATFORM_PU_UNKNOWN"))
 

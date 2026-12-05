@@ -92,6 +92,11 @@ class HoldReleaseResponse(BaseModel):
     iet_remaining_at_release: Optional[float] = None
 
 
+def _own_branches(ctx: UserContext) -> Optional[list]:
+    """A branch manager works only their own branches (none assigned = nothing). Other roles are not limited here."""
+    return list(ctx.branch_ids) if ctx.role.value == "branch_manager" else None
+
+
 class HoldRecommendationRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
     branch_note: Optional[str] = None
@@ -368,9 +373,10 @@ async def list_holds(
                     AND i.bank_id = $1
                 WHERE h.bank_id = $1
                   AND h.released_at IS NULL
+                  AND ($2::text[] IS NULL OR i.branch_id = ANY($2::text[]))
                 ORDER BY h.iet_deadline ASC
                 """,
-                bank_id,
+                bank_id, _own_branches(ctx),
             )
             for row in rows:
                 last4 = row["account_last4"] or "????"
@@ -515,10 +521,13 @@ async def submit_hold_recommendation(
                  WHERE instrument_id = $3
                    AND bank_id = $4
                    AND released_at IS NULL
+                   AND ($5::text[] IS NULL OR EXISTS (
+                        SELECT 1 FROM cts.cheque_instruments i
+                         WHERE i.bank_id = $4 AND i.instrument_id::text = $3 AND i.branch_id = ANY($5::text[])))
                 RETURNING hold_id
                 """,
                 body.branch_note, body.branch_recommendation,
-                instrument_id, bank_id,
+                instrument_id, bank_id, _own_branches(ctx),
             )
         if row is None:
             raise HTTPException(
@@ -569,28 +578,18 @@ async def list_mismatches(
 
     if pool is not None:
         async with pool.acquire() as conn:
-            if branch_id:
-                rows = await conn.fetch(
-                    """
-                    SELECT mismatch_id, instrument_id, branch_id, held_at, status,
-                           mismatch_fields, vision_finding, scanner_data, lot_id, workflow_run_id
-                    FROM cts.mismatch_queue
-                    WHERE bank_id = $1 AND branch_id = $2 AND status = 'HELD'
-                    ORDER BY held_at ASC
-                    """,
-                    bank_id, branch_id,
-                )
-            else:
-                rows = await conn.fetch(
-                    """
-                    SELECT mismatch_id, instrument_id, branch_id, held_at, status,
-                           mismatch_fields, vision_finding, scanner_data, lot_id, workflow_run_id
-                    FROM cts.mismatch_queue
-                    WHERE bank_id = $1 AND status = 'HELD'
-                    ORDER BY held_at ASC
-                    """,
-                    bank_id,
-                )
+            rows = await conn.fetch(
+                """
+                SELECT mismatch_id, instrument_id, branch_id, held_at, status,
+                       mismatch_fields, vision_finding, scanner_data, lot_id, workflow_run_id
+                FROM cts.mismatch_queue
+                WHERE bank_id = $1 AND status = 'HELD'
+                  AND ($2::text IS NULL OR branch_id = $2)
+                  AND ($3::text[] IS NULL OR branch_id = ANY($3::text[]))
+                ORDER BY held_at ASC
+                """,
+                bank_id, branch_id, _own_branches(ctx),
+            )
             for row in rows:
                 vf = row["vision_finding"] or {}
                 sd = row["scanner_data"] or {}
@@ -642,8 +641,9 @@ async def resolve_mismatch(
                 SELECT mismatch_id, branch_id, workflow_run_id
                 FROM cts.mismatch_queue
                 WHERE mismatch_id = $1 AND bank_id = $2 AND status = 'HELD'
+                  AND ($3::text[] IS NULL OR branch_id = ANY($3::text[]))
                 """,
-                mismatch_id, bank_id,
+                mismatch_id, bank_id, _own_branches(ctx),
             )
         if row is None:
             raise HTTPException(

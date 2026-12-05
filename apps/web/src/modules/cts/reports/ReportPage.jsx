@@ -6,7 +6,7 @@ import { useBankContext } from '../../../shared/context/BankContext'
 import { msg } from '../../../shared/messages'
 import { downloadReport, getMasters, readReport } from './reportApi'
 
-const NO_FILTERS = { date_from: '', date_to: '', pu: '', branch: '', smb: '' }
+const NO_FILTERS = { date_from: '', date_to: '', pu: '', branch: '', smb: '', person: '' }
 
 function Report({ reportId, isDark }) {
   const { bankId } = useBankContext()
@@ -15,6 +15,7 @@ function Report({ reportId, isDark }) {
   const [result, setResult] = useState(null)
   const [masters, setMasters] = useState({ units: [], branches: [], subMembers: [] })
   const [bySubMember, setBySubMember] = useState(false)   // kept while the next page loads
+  const [byUser, setByUser] = useState(false)
   const [notice, setNotice] = useState('')
   const th = {
     card: isDark ? 'bg-navy-900 border-white/8' : 'bg-white border-slate-200',
@@ -38,7 +39,7 @@ function Report({ reportId, isDark }) {
     readReport(reportId, { ...filters, cursor }).then(r => {
       if (!live) return
       setResult(r)
-      if (r.body) setBySubMember(Boolean(r.body.by_sub_member))
+      if (r.body) { setBySubMember(Boolean(r.body.by_sub_member)); setByUser(Boolean(r.body.by_user)) }
     })
     return () => { live = false }
   }, [reportId, filters, cursor])
@@ -66,8 +67,10 @@ function Report({ reportId, isDark }) {
       <div className="flex items-center gap-3 flex-wrap my-3">
         {dateInput(msg('UI_RPT_FROM'), 'date_from')}
         {dateInput(msg('UI_RPT_TO'), 'date_to')}
-        {select(msg('UI_RPT_PU'), 'pu', masters.units)}
-        {select(msg('UI_RPT_BRANCH'), 'branch', masters.branches)}
+        {!byUser && select(msg('UI_RPT_PU'), 'pu', masters.units)}
+        {!byUser && select(msg('UI_RPT_BRANCH'), 'branch', masters.branches)}
+        {byUser && field(msg('UI_RPT_USER'),
+          <input aria-label={msg('UI_RPT_USER')} value={filters.person} onChange={set('person')} className={control} />)}
         {bySubMember && masters.subMembers.length > 0 && select(msg('UI_RPT_SUB_MEMBER'), 'smb', masters.subMembers)}
         {data && <button type="button" onClick={save} className={`ml-auto text-xs px-3 py-1.5 rounded-lg border font-medium ${th.input}`}>{msg('UI_RPT_DOWNLOAD')}</button>}
       </div>

@@ -7,7 +7,8 @@ from modules.cts import report_service as rs
 from shared.auth.rbac import BankType, Role, UserContext
 
 ALL_IDS = {"daily-clearing", "iet-compliance", "return-reasons", "review-productivity", "maker-checker", "high-value",
-           "branch-scorecard", "pps-stop", "fraud-alteration", "recon-exceptions", "custody", "access-config", "smb-activity"}
+           "branch-scorecard", "pps-stop", "fraud-alteration", "recon-exceptions", "custody", "access-config", "smb-activity",
+           "user-activity"}
 
 
 def _user(role, bank_type=BankType.SB, bank="kbl", pus=(), branches=(), **kw):
@@ -19,15 +20,15 @@ def _ids(user):
     return {r.id for r in rs.reports_for(user)}
 
 
-def test_there_are_thirteen_reports():
+def test_there_are_fourteen_reports():
     assert set(rs.REPORTS) == ALL_IDS
 
 
 @pytest.mark.parametrize("role,expected", [
-    (Role.OPS_MANAGER, ALL_IDS - {"access-config"}),
+    (Role.OPS_MANAGER, ALL_IDS - {"access-config", "user-activity"}),
     (Role.OPS_REVIEWER, {"review-productivity"}),
     (Role.FRAUD_ANALYST, {"fraud-alteration"}),
-    (Role.BANK_IT_ADMIN, {"access-config"}),
+    (Role.BANK_IT_ADMIN, {"access-config", "user-activity"}),
     (Role.BRANCH_MANAGER, {"custody", "branch-scorecard"}),
     (Role.ML_ENGINEER, set()),
     (Role.COMPLIANCE_OFFICER, {"iet-compliance", "return-reasons", "high-value", "maker-checker", "access-config"}),

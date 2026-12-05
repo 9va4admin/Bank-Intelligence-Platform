@@ -6,6 +6,7 @@
  */
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import ActivityTracker from '../activity/ActivityTracker'
 import { useTheme } from '../theme/ThemeContext'
 import { msg } from '../messages'
 
@@ -28,5 +29,10 @@ export default function RequireAuth() {
     return <Navigate to="/login" replace />
   }
 
-  return <Outlet />
+  return (
+    <>
+      <ActivityTracker />
+      <Outlet />
+    </>
+  )
 }

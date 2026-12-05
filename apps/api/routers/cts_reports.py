@@ -58,6 +58,7 @@ class ReportResponse(BaseModel):
     date_to: dt.date
     next_cursor: Optional[str] = None
     by_sub_member: bool = False           # this caller may narrow this report to one sub-member
+    by_user: bool = False                 # this report can be narrowed to one user
 
 
 def _summary(report: rs.Report) -> ReportSummary:
@@ -82,14 +83,25 @@ async def _settings(bank_id: str) -> rs.Settings:
         return default
 
 
+async def _reports(ctx: UserContext) -> list:
+    """The bank decides in the admin screen whether compliance officers see the user activity report."""
+    allowed = False
+    try:
+        cfg = await config_service.get_cts_config(ctx.bank_id)
+        allowed = str(cfg.get("activity_report_compliance_access", False)).lower() == "true"
+    except Exception as exc:  # noqa: BLE001 - cannot tell: not allowed
+        log.warning("cts.report_access_setting_unavailable", bank_id=ctx.bank_id, error=type(exc).__name__)
+    return rs.reports_for(ctx, activity_for_compliance=allowed)
+
+
 def _unavailable() -> HTTPException:
     return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("API_REPORT_UNAVAILABLE"))
 
 
 async def _run(request: Request, ctx: UserContext, report_id: str, date_from: Optional[dt.date],
                date_to: Optional[dt.date], pu: Optional[str], branch: Optional[str], smb: Optional[str],
-               limit: int, offset: int):
-    report = next((r for r in rs.reports_for(ctx) if r.id == report_id), None)
+               limit: int, offset: int, person: Optional[str] = None):
+    report = next((r for r in await _reports(ctx) if r.id == report_id), None)
     if report is None:       # not allowed and not existing look the same
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=get_message("API_REPORT_NOT_FOUND"))
     settings = await _settings(ctx.bank_id)
@@ -109,7 +121,8 @@ async def _run(request: Request, ctx: UserContext, report_id: str, date_from: Op
                 sponsor = await conn.fetchval(
                     "SELECT bank_id FROM cts.sub_member_banks WHERE sub_member_id = $1 LIMIT 1", ctx.bank_id)
             sql, args = rs.build_query(report, ctx, date_from=date_from, date_to=date_to, settings=settings,
-                                       sponsor_bank_id=sponsor, pu=pu, branch=branch, smb=smb, limit=limit, offset=offset)
+                                       sponsor_bank_id=sponsor, pu=pu, branch=branch, smb=smb, person=person,
+                                       limit=limit, offset=offset)
             found = await conn.fetch(sql, *args)
     except Exception as exc:  # noqa: BLE001 - never show a partial or empty report as if it were the answer
         log.error("cts.report_failed", bank_id=ctx.bank_id, report=report_id, error=str(exc))
@@ -120,7 +133,7 @@ async def _run(request: Request, ctx: UserContext, report_id: str, date_from: Op
 
 @router_v1.get("", response_model=ReportListResponse)
 async def list_reports(ctx: UserContext = Depends(get_current_user_context)) -> ReportListResponse:
-    return ReportListResponse(reports=[_summary(r) for r in rs.reports_for(ctx)])
+    return ReportListResponse(reports=[_summary(r) for r in await _reports(ctx)])
 
 
 @router_v1.get("/{report_id}", response_model=ReportResponse)
@@ -128,14 +141,16 @@ async def get_report(
     report_id: str, request: Request, response: Response,
     date_from: Optional[dt.date] = None, date_to: Optional[dt.date] = None,
     pu: Optional[str] = None, branch: Optional[str] = None, smb: Optional[str] = None,
+    person: Optional[str] = Query(None, max_length=100),
     limit: int = Query(50, ge=1, le=100), cursor: int = Query(0, ge=0),
     ctx: UserContext = Depends(get_current_user_context),
 ) -> ReportResponse:
-    report, rows, start, end = await _run(request, ctx, report_id, date_from, date_to, pu, branch, smb, limit + 1, cursor)
+    report, rows, start, end = await _run(request, ctx, report_id, date_from, date_to, pu, branch, smb, limit + 1, cursor,
+                                          person)
     summary = _summary(report)
     response.headers["Cache-Control"] = "no-store"
     return ReportResponse(id=report.id, title=summary.title, columns=summary.columns, rows=rows[:limit],
-                          date_from=start, date_to=end,
+                          date_from=start, date_to=end, by_user=report.by_user,
                           by_sub_member=report.by_sub_member and not rs.is_sub_member(ctx), next_cursor=str(cursor + limit) if len(rows) > limit else None)
 
 
@@ -144,10 +159,11 @@ async def export_report(
     report_id: str, request: Request,
     date_from: Optional[dt.date] = None, date_to: Optional[dt.date] = None,
     pu: Optional[str] = None, branch: Optional[str] = None, smb: Optional[str] = None,
+    person: Optional[str] = Query(None, max_length=100),
     ctx: UserContext = Depends(get_current_user_context),
 ) -> Response:
     report, rows, start, end = await _run(request, ctx, report_id, date_from, date_to, pu, branch, smb,
-                                          _EXPORT_MAX_ROWS + 1, 0)
+                                          _EXPORT_MAX_ROWS + 1, 0, person)
     immudb = getattr(request.app.state, "immudb_client", None)
     if immudb is None:
         raise _unavailable()
@@ -156,7 +172,8 @@ async def export_report(
     try:
         event = AuditEvent(event_type=AuditEventType.CTS_REPORT_EXPORTED, bank_id=ctx.bank_id, payload={
             "report": report_id, "user_id": ctx.user_id, "role": ctx.role.value, "rows": len(rows),
-            "date_from": start.isoformat(), "date_to": end.isoformat(), "pu": pu, "branch": branch, "smb": smb})
+            "date_from": start.isoformat(), "date_to": end.isoformat(), "pu": pu, "branch": branch, "smb": smb,
+            "person": person})
         await asyncio.to_thread(immudb.write_event, event.to_record())
     except Exception as exc:  # noqa: BLE001
         log.error("cts.report_export_not_audited", bank_id=ctx.bank_id, error=type(exc).__name__)

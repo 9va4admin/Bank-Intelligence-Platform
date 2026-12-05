@@ -43,6 +43,11 @@ class Report:
     columns: tuple          # (field, column heading message key)
     sql: str                # yields the fields plus pu_id, branch_id, smb_id
     roles: frozenset
+    units: bool = True          # False: no processing unit / branch columns, newest first
+
+    @property
+    def by_user(self) -> bool:
+        return any(f == "user_name" for f, _ in self.columns)
 
     @property
     def by_sub_member(self) -> bool:
@@ -304,18 +309,48 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
 )}
 
 
+_LOCAL = "to_char(({0} AT TIME ZONE 'UTC') + make_interval(mins => :tz_minutes), 'YYYY-MM-DD HH24:MI:SS')"
+_NO_SCOPE = "NULL::text AS pu_id, NULL::text AS branch_id, NULL::text AS smb_id"
+
+# What each user did: sign-ins and sign-outs, pages (with the time of leaving), actions and downloads.
+REPORTS["user-activity"] = Report(
+    "user-activity", "UI_RPT_T_USER_ACTIVITY",
+    _columns("at_time:TIME", "user_name:USER", "role:ROLE", "event:EVENT", "page:PAGE", "left_at:LEFT_AT",
+             "seconds_on_page:SECONDS_ON_PAGE", "detail:DETAIL", "ip_address:IP_ADDRESS", "browser:BROWSER"),
+    " ".join(f"""
+        SELECT {_NO_SCOPE}, {_LOCAL.format('a.occurred_at')} AS at_time, a.user_id AS user_name, a.role,
+               a.kind AS event, a.page, {_LOCAL.format('v.occurred_at')} AS left_at,
+               extract(epoch FROM v.occurred_at - a.occurred_at)::int AS seconds_on_page,
+               COALESCE(a.detail->>'file', a.method || ' ' || a.status_code) AS detail,
+               a.ip_address, a.user_agent AS browser
+          FROM cts_activity_rows a
+          LEFT JOIN (SELECT DISTINCT ON (l.user_id, l.visit_id) l.user_id, l.visit_id, l.occurred_at
+                       FROM platform.user_activity l
+                      WHERE l.bank_id = :bank AND l.kind = 'PAGE_LEAVE' AND l.occurred_at >= :starts
+                      ORDER BY l.user_id, l.visit_id, l.occurred_at) v
+            ON a.kind = 'PAGE_ENTER' AND v.user_id = a.user_id AND v.visit_id = a.visit_id
+         WHERE a.bank_id = :bank AND a.kind <> 'PAGE_LEAVE' AND {_day('a.occurred_at')}
+        UNION ALL
+        SELECT {_NO_SCOPE}, {_LOCAL.format('e.occurred_at')}, COALESCE(e.username, e.user_id), e.role, e.event_type,
+               NULL::text, NULL::text, NULL::int, e.failure_reason, e.ip_address, e.user_agent
+          FROM platform.login_events e
+         WHERE e.bank_id = :bank AND {_day('e.occurred_at')}""".replace("cts_activity_rows", "platform.user_activity").split()),
+    frozenset({IT_ADMIN, Role.PLATFORM_ADMIN}), units=False)
+
+
 def is_sub_member(user: UserContext) -> bool:
     return user.bank_type == BankType.SMB or user.role in _SMB_ROLES
 
 
-def reports_for(user: UserContext) -> list[Report]:
+def reports_for(user: UserContext, *, activity_for_compliance: bool = False) -> list[Report]:
     if user.role == Role.RBI_EXAMINER and (user.engagement_expires_at or 0) <= time.time():
         return []
     if is_sub_member(user):
         if user.role not in _SMB_ROLES | {Role.OPS_MANAGER}:
             return []
         return [r for r in REPORTS.values() if r.id in _SMB_REPORTS]
-    return [r for r in REPORTS.values() if user.role in r.roles]
+    return [r for r in REPORTS.values() if user.role in r.roles or (
+        activity_for_compliance and r.id == "user-activity" and user.role == Role.COMPLIANCE_OFFICER)]
 
 
 def clamp_dates(user: UserContext, date_from: dt.date, date_to: dt.date) -> tuple:
@@ -330,7 +365,7 @@ def clamp_dates(user: UserContext, date_from: dt.date, date_to: dt.date) -> tupl
 
 def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_to: dt.date, settings: Settings,
                 sponsor_bank_id: Optional[str] = None, pu: Optional[str] = None, branch: Optional[str] = None,
-                smb: Optional[str] = None, limit: int = 100, offset: int = 0) -> tuple:
+                smb: Optional[str] = None, person: Optional[str] = None, limit: int = 100, offset: int = 0) -> tuple:
     smb_user = is_sub_member(user)
     bank = (sponsor_bank_id or user.bank_id) if smb_user else user.bank_id
     zone = ZoneInfo(settings.timezone)
@@ -365,21 +400,25 @@ def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_t
         restrict("scoped.branch_id = :f_branch", "f_branch", branch)
     if smb:
         restrict("scoped.smb_id = :f_smb", "f_smb", smb)
+    if person and report.by_user:
+        restrict("scoped.user_name = :f_person", "f_person", person)
 
-    fields = [f for f, _ in report.columns[2:]]
+    fields = [f for f, _ in report.columns[2 if report.units else 0:]]
     own = ", ".join(f"r.{f}" for f in fields)
     selected = ", ".join(f"scoped.{f}" for f in fields)
     sql = (
         # joined as whole sets: a row-by-row plan took minutes on 20,000 cheques (pg_hint_plan, this query only)
         "/*+ Set(enable_nestloop off) */ "
-        f"SELECT COALESCE(u.pu_name, scoped.pu_id) AS processing_unit, COALESCE(b.branch_name, scoped.branch_id) AS branch, {selected} "
+        + ("SELECT COALESCE(u.pu_name, scoped.pu_id) AS processing_unit, COALESCE(b.branch_name, scoped.branch_id) AS branch, "
+           if report.units else "SELECT ") + f"{selected} "
         # the unit of a row is its own, or else its branch's
         f"FROM (SELECT COALESCE(r.pu_id, br.pu_id) AS pu_id, r.branch_id, COALESCE(r.smb_id, br.smb_id::text) AS smb_id, {own} FROM ({report.sql}) r "
         "LEFT JOIN cts.branches br ON br.bank_id = :bank AND br.branch_id = r.branch_id) AS scoped "
         "LEFT JOIN cts.branches b ON b.bank_id = :bank AND b.branch_id = scoped.branch_id "
         "LEFT JOIN cts.processing_units u ON u.bank_id = :bank AND u.pu_id = scoped.pu_id "
         + (f"WHERE {' AND '.join(where)} " if where else "")
-        + "ORDER BY 1 NULLS LAST, 2 NULLS LAST, 3 LIMIT :limit OFFSET :offset"
+        + ("ORDER BY 1 NULLS LAST, 2 NULLS LAST, 3" if report.units else "ORDER BY 1 DESC, 2")
+        + " LIMIT :limit OFFSET :offset"
     )
     args: list = [bank]
     numbers: dict = {"bank": 1}
