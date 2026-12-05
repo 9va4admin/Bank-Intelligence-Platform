@@ -20483,7 +20483,7 @@ UI_SUBMEMBERBANKS_SUSPEND_NOTE:
   severity: WARN
   surface: [UI]
   variables: []
-  en: "Suspending stops inward cheques being forwarded to this bank."
+  en: "The forwarding step will refuse this bank. Its inward cheques still need a decision before their deadline."
   hi: ""
 
 UI_SUBMEMBERBANKS_LIMIT_WARN:
