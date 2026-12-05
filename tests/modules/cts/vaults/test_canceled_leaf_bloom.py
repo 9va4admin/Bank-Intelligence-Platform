@@ -188,7 +188,8 @@ class TestClear:
         redis = AsyncMock()
         bloom = _make_bloom(redis_client=redis, bank_id="sbi-main")
         await bloom.clear()
-        redis.delete.assert_awaited_once_with("bloom:canceled:sbi-main")
+        redis.delete.assert_any_await("bloom:canceled:sbi-main")
+        redis.delete.assert_any_await("bloom:canceled:sbi-main:bits")
 
 
 # ---------------------------------------------------------------------------
