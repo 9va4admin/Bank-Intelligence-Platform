@@ -553,3 +553,10 @@ class TestAllocationStatus:
         assert body["total"] == 1
         assert body["active_claims"][0]["instrument_id"] == "INST-001"
         assert body["active_claims"][0]["reviewer_id"] == "reviewer1"
+
+
+def test_a_mismatch_go_ahead_says_it_has_not_put_the_cheque_in_a_lot():
+    """The mismatch workflow records the decision only; nothing adds the cheque to a lot."""
+    from apps.api.routers.cts_holds import mismatch_release_note
+    assert mismatch_release_note("GO_AHEAD")[0] is False and "lot" in mismatch_release_note("GO_AHEAD")[1]
+    assert mismatch_release_note("REJECTED") == (None, None)

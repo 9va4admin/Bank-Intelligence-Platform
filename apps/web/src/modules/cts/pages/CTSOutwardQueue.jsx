@@ -529,7 +529,9 @@ export default function CTSOutwardQueue() {
         setDecideError(`${instrumentId}: ${err.detail || `HTTP ${res.status}`}`)
         fetchLiveQueue()
       } else {
-        setDecideError(null)
+        // an approval can be recorded without the cheque reaching a lot: say so
+        const result = await res.json().catch(() => ({}))
+        setDecideError(result.released_to_lot === false ? `${instrumentId}: ${result.message}` : null)
       }
     } catch (err) {
       setDecided(d => d.filter(e => e !== entry))

@@ -75,3 +75,16 @@ describe('CTSOutwardQueue decisions (live)', () => {
     expect(sent()[0].body.reason).toContain(String(getReasonByLabel(label).code))
   })
 })
+
+describe('CTSOutwardQueue approval that releases nothing (live)', () => {
+  it('tells the reviewer the cheque is not in a lot', async () => {
+    const listed = globalThis.fetch
+    globalThis.fetch = vi.fn(async (url, init) => (String(url).includes('/decide')
+      ? { ok: true, json: async () => ({ released_to_lot: false, message: 'not added to a lot' }) }
+      : listed(url, init)))
+    render(<MemoryRouter><CTSOutwardQueue /></MemoryRouter>)
+    fireEvent.click((await screen.findByText(/· yours/)).closest('button'))
+    fireEvent.click(screen.getByRole('button', { name: msg('UI_OUTWARDREVIEWPANEL_APPROVE_VALIDATION_OQ') }))
+    expect((await screen.findByRole('alert')).textContent).toContain('not added to a lot')
+  })
+})

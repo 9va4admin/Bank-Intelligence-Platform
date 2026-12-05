@@ -3474,6 +3474,20 @@ CTS_OUT_HELD_BY_ANOTHER:
   en: "This instrument is being worked by another reviewer"
   hi: ""
 
+CTS_OUT_ALREADY_DECIDED:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "A decision has already been recorded on this instrument"
+  hi: ""
+
+CTS_OUT_APPROVED_NOT_IN_LOT:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Approval recorded, but this cheque has not been added to a lot, so it will not be presented. Rescan it or raise it with operations."
+  hi: ""
+
 CTS_OUT_ALREADY_STAGED:
   severity: WARN
   surface: [UI]

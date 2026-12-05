@@ -17,6 +17,7 @@ class FakeDb:
     def __init__(self):
         self.stage: dict[str, dict] = {}
         self.updates: list[tuple] = []
+        self.rows_updated = 1          # 0 for a held cheque: it has no instrument record
 
     def acquire(self):
         db = self
@@ -32,13 +33,15 @@ class FakeDb:
             _, iid, maker, decision, reason = args
             if iid in self.stage:
                 return "INSERT 0 0"
-            self.stage[iid] = {"maker_id": maker, "maker_decision": decision, "maker_reason": reason, "status": "MAKER_DECIDED"}
+            self.stage[iid] = {"maker_id": maker, "maker_decision": decision, "maker_reason": reason,
+                                "status": "FINAL" if "'FINAL'" in s else "MAKER_DECIDED"}
             return "INSERT 0 1"
         if s.startswith("UPDATE cts.outward_review_stage"):
             self.stage[args[1]]["status"] = "FINAL"
             return "UPDATE 1"
         if s.startswith("UPDATE cts.cheque_instruments"):
             self.updates.append(args)
+            return f"UPDATE {self.rows_updated}"
         return "OK"
 
     async def fetchrow(self, sql, *args):
@@ -83,7 +86,36 @@ def test_with_maker_checker_on_the_makers_decision_is_staged_and_the_instrument_
 def test_with_maker_checker_off_the_decision_is_final_as_before():
     c = _client("maker", on=False)
     assert c.post("/v1/cts/outward/review/I-1/decide", json=BODY).status_code == 200
-    assert c.db.stage == {} and len(c.db.updates) == 1
+    assert c.db.stage["I-1"]["status"] == "FINAL" and len(c.db.updates) == 1
+
+
+def test_a_decided_cheque_is_remembered_so_it_leaves_the_queue_and_cannot_be_decided_twice():
+    db = FakeDb()
+    assert _client("m1", on=False, db=db).post("/v1/cts/outward/review/I-1/decide", json=BODY).status_code == 200
+    assert _client("m2", on=False, db=db).post("/v1/cts/outward/review/I-1/decide", json=BODY).status_code == 409
+    assert len(db.updates) == 1
+
+
+def test_the_instrument_record_is_updated_under_its_real_id():
+    from shared.utils.instrument_uuid import to_instrument_uuid
+    c = _client("maker", on=False)
+    c.post("/v1/cts/outward/review/I-1/decide", json=BODY)
+    assert c.db.updates[0][1] == to_instrument_uuid(BANK, "I-1")
+
+
+def test_an_approval_with_no_instrument_record_says_the_cheque_is_not_in_a_lot():
+    db = FakeDb(); db.rows_updated = 0
+    body = _client("maker", on=False, db=db).post("/v1/cts/outward/review/I-1/decide", json=BODY).json()
+    assert body["released_to_lot"] is False and "lot" in body["message"]
+
+
+def test_an_approval_that_updates_the_instrument_and_a_rejection_make_no_such_claim():
+    approved = _client("maker", on=False).post("/v1/cts/outward/review/I-1/decide", json=BODY).json()
+    assert approved["released_to_lot"] is True
+    db = FakeDb(); db.rows_updated = 0
+    rejected = _client("maker", on=False, db=db).post("/v1/cts/outward/review/I-2/decide",
+                                                      json={**BODY, "action": "REJECTED"}).json()
+    assert rejected["released_to_lot"] is None
 
 
 def test_a_second_maker_decision_on_the_same_instrument_is_refused():

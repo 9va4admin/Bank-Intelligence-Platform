@@ -130,6 +130,7 @@ export default function BranchMismatchQueue() {
   const { bankId, isDemo } = useBankContext()
   const queryClient = useQueryClient()
   const [resolved, setResolved] = useState([])
+  const [notice, setNotice] = useState(null)
 
   const th = {
     page:    isDark ? 'bg-navy-950'  : 'bg-slate-50',
@@ -170,6 +171,7 @@ export default function BranchMismatchQueue() {
         action,
         resolved_at: new Date().toLocaleTimeString(),
       }])
+      setNotice(data?.released_to_lot === false ? data.message : null)
       queryClient.invalidateQueries({ queryKey: ['branch-mismatches', bankId] })
     },
   })
@@ -192,6 +194,8 @@ export default function BranchMismatchQueue() {
         {isLoading && (
           <div className={`text-center py-12 ${th.muted} text-sm`}>{msg('CTS_WF_BUCKETCFG_LOADING')}</div>
         )}
+
+        {notice && <div role="alert" className="mb-3 text-xs text-amber-400">{notice}</div>}
 
         {isError && (
           <div className="text-center py-12 text-amber-400/70 text-sm">{msg('UI_COMMON_BACKEND_NOT_REACHABLE_RETRYING_EVERY')}</div>

@@ -147,6 +147,15 @@ class MismatchResolveResponse(BaseModel):
     mismatch_id: str
     action: str
     signal_sent: bool
+    released_to_lot: Optional[bool] = None
+    message: Optional[str] = None
+
+
+def mismatch_release_note(action: str) -> tuple:
+    """A go-ahead is recorded, but nothing adds the held cheque to a lot yet; say so instead of implying it will go."""
+    if action != "GO_AHEAD":
+        return None, None
+    return False, get_message("CTS_OUT_APPROVED_NOT_IN_LOT")
 
 
 # ---------------------------------------------------------------------------
@@ -700,7 +709,9 @@ async def resolve_mismatch(
 
     log.info("cts.mismatch.resolved", mismatch_id=mismatch_id,
              action=body.action, bank_id=bank_id, resolved_by=user_id)
-    return MismatchResolveResponse(mismatch_id=mismatch_id, action=body.action, signal_sent=signal_sent)
+    released, note = mismatch_release_note(body.action)
+    return MismatchResolveResponse(mismatch_id=mismatch_id, action=body.action, signal_sent=signal_sent,
+                                   released_to_lot=released, message=note)
 
 
 async def _cts_config(request, bank_id: str) -> dict:

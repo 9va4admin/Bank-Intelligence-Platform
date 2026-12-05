@@ -72,6 +72,7 @@ async function postOutwardValidation(instrumentId, action, reason) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.detail || msg('CTS_WF_VAL_FAILED'))
   }
+  return res.json().catch(() => ({}))
 }
 
 function useOutwardStagedQueue({ pollEnabled }) {
@@ -922,8 +923,10 @@ export default function CTSValidationQueue({ mode = 'outward' }) {
   async function submitOutwardValidation(instrumentId, action, reason) {
     setActionError(null); setBusyId(instrumentId)
     try {
-      await postOutwardValidation(instrumentId, action, reason)
+      const result = await postOutwardValidation(instrumentId, action, reason)
       removeRow(instrumentId)
+      // an approval can be recorded without the cheque reaching a lot: say so
+      if (result.released_to_lot === false) setActionError(`${instrumentId}: ${result.message}`)
     } catch (e) {
       setActionError(`${instrumentId}: ${e.message}`)
     } finally {
