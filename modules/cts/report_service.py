@@ -58,8 +58,12 @@ def _day(column: str) -> str:
     return f"{column} >= :starts AND {column} < :ends"
 
 
-_OUTCOME = ("COALESCE(ci.decision_outcome, (SELECT d.decision FROM cts.agent_decisions d WHERE d.bank_id = ci.bank_id "
-            "AND d.instrument_id = ci.instrument_id ORDER BY d.created_at DESC LIMIT 1))")
+_OUTCOME = "COALESCE(ci.decision_outcome, d.decision)"
+# The latest system decision of each cheque, read once and joined: a lookup per cheque is one database round trip each.
+# A decision is never made before its cheque arrives, so the period's start bounds what has to be read.
+_DECISIONS = ("LEFT JOIN (SELECT DISTINCT ON (a.instrument_id) a.instrument_id, a.decision, a.decision_reason, "
+              "a.processing_duration_ms FROM cts.agent_decisions a WHERE a.bank_id = :bank AND a.created_at >= :starts "
+              "ORDER BY a.instrument_id, a.created_at DESC) d ON d.instrument_id = ci.instrument_id")
 _UNFILED_PAST = "(ci.filed_at IS NULL AND extract(epoch FROM now()) > ci.iet_deadline)"
 _ITEM = "COALESCE(ci.ngch_instrument_ref, ci.instrument_id::text)"
 
@@ -99,6 +103,7 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                count(*) FILTER (WHERE ci.direction = 'OUTWARD') AS outward_items,
                count(*) FILTER (WHERE ci.direction = 'INWARD' AND ci.filed_at IS NULL) AS pending
           FROM cts.cheque_instruments ci
+          {_DECISIONS}
          WHERE ci.bank_id = :bank AND {_day('ci.received_at')}
          GROUP BY 1, 2, 3"""),
     _report("iet-compliance", "IET_COMPLIANCE", (MANAGER, COMPLIANCE),
@@ -112,8 +117,7 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                count(*) FILTER (WHERE ci.iet_breached OR {_UNFILED_PAST}) AS breaches,
                round((percentile_cont(0.5) WITHIN GROUP (ORDER BY d.processing_duration_ms) / 1000.0)::numeric, 1) AS median_decision_s
           FROM cts.cheque_instruments ci
-          LEFT JOIN LATERAL (SELECT a.processing_duration_ms FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
-                              AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
+          {_DECISIONS}
          WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
          GROUP BY 1, 2, 3"""),
     _report("return-reasons", "RETURN_REASON_ANALYSIS", (MANAGER, COMPLIANCE),
@@ -125,11 +129,11 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                     ELSE substring(split_part(d.decision_reason, ':', 1) FROM '^[A-Za-z0-9_]+$') END AS reason,
                count(DISTINCT ci.instrument_id) AS items, ci.amount_range AS value_band, {_FAULT} AS customer_fault
           FROM cts.cheque_instruments ci
-          LEFT JOIN LATERAL (SELECT a.decision_reason FROM cts.agent_decisions a WHERE a.bank_id = ci.bank_id
-                              AND a.instrument_id = ci.instrument_id ORDER BY a.created_at DESC LIMIT 1) d ON TRUE
-          LEFT JOIN LATERAL (SELECT r.status, r.reviewer_decision, r.reviewer_notes FROM cts.human_review_items r
-                              WHERE r.bank_id = ci.bank_id AND r.instrument_id = ci.instrument_id
-                                AND (r.reviewer_decision = 'RETURN' OR r.status = 'TIMED_OUT') LIMIT 1) h ON TRUE
+          {_DECISIONS}
+          LEFT JOIN (SELECT DISTINCT ON (r.instrument_id) r.instrument_id, r.status, r.reviewer_decision, r.reviewer_notes
+                       FROM cts.human_review_items r WHERE r.bank_id = :bank AND r.created_at >= :starts
+                        AND (r.reviewer_decision = 'RETURN' OR r.status = 'TIMED_OUT')
+                      ORDER BY r.instrument_id, r.created_at DESC) h ON h.instrument_id = ci.instrument_id
          WHERE ci.bank_id = :bank AND ci.direction = 'INWARD' AND {_day('ci.received_at')}
            AND (ci.final_decision = 'RETURN' OR {_OUTCOME} = 'STP_RETURN')
          GROUP BY ci.pu_id, ci.branch_id, ci.sub_member_id, 4, ci.amount_range, 7"""),
@@ -139,23 +143,24 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
              "overrode_system:OVERRODE_SYSTEM"), f"""
         SELECT COALESCE(h.assigned_pu_id, ci.pu_id) AS pu_id, ci.branch_id, ci.sub_member_id AS smb_id,
                e.actor AS reviewer, count(*) AS items,
-               round(avg(extract(epoch FROM c.at - h.created_at) / 60.0)::numeric, 1) AS average_wait_min,
-               round(avg(extract(epoch FROM e.at - c.at))::numeric, 0) AS average_handling_s,
-               count(*) FILTER (WHERE e.event = 'DECIDED' AND m.said <> e.detail->>'decision') AS overrode_maker,
+               round(avg(extract(epoch FROM e.claimed_at - h.created_at) / 60.0)::numeric, 1) AS average_wait_min,
+               round(avg(extract(epoch FROM e.at - e.claimed_at))::numeric, 0) AS average_handling_s,
+               count(*) FILTER (WHERE e.event = 'DECIDED' AND e.said <> e.detail->>'decision') AS overrode_maker,
                count(*) FILTER (WHERE (s.decision = 'STP_CONFIRM' AND e.detail->>'decision' = 'RETURN')
                                    OR (s.decision = 'STP_RETURN' AND e.detail->>'decision' = 'CONFIRM')) AS overrode_system
-          FROM cts.human_review_history e
-          JOIN cts.human_review_items h ON h.review_id = e.review_id
-          LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = h.bank_id AND ci.instrument_id = h.instrument_id
-          LEFT JOIN LATERAL (SELECT a.at FROM cts.human_review_history a WHERE a.review_id = e.review_id
-                              AND a.event = 'ASSIGNED' AND a.actor = e.actor AND a.at <= e.at
-                              ORDER BY a.at DESC LIMIT 1) c ON TRUE
-          LEFT JOIN LATERAL (SELECT k.detail->>'decision' AS said FROM cts.human_review_history k
-                              WHERE k.review_id = e.review_id AND k.event = 'MAKER_DECIDED' AND k.at <= e.at
-                              ORDER BY k.at DESC LIMIT 1) m ON TRUE
-          LEFT JOIN LATERAL (SELECT a.decision FROM cts.agent_decisions a WHERE a.bank_id = h.bank_id
-                              AND a.instrument_id = h.instrument_id ORDER BY a.created_at DESC LIMIT 1) s ON TRUE
-         WHERE e.bank_id = :bank AND e.event IN ('MAKER_DECIDED', 'DECIDED') AND {_day('e.at')}
+          FROM (SELECT x.review_id, x.bank_id, x.event, x.actor, x.detail, x.at,
+                       max(x.at) FILTER (WHERE x.event = 'ASSIGNED')
+                           OVER (PARTITION BY x.review_id, x.actor ORDER BY x.at) AS claimed_at,
+                       max(x.detail->>'decision') FILTER (WHERE x.event = 'MAKER_DECIDED')
+                           OVER (PARTITION BY x.review_id ORDER BY x.at) AS said
+                  FROM cts.human_review_history x
+                 WHERE x.bank_id = :bank AND x.at >= (:starts)::timestamptz - interval '7 days' AND x.at < :ends) e
+          JOIN cts.human_review_items h ON h.review_id = e.review_id AND h.bank_id = :bank
+          LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = :bank AND ci.instrument_id = h.instrument_id
+          LEFT JOIN (SELECT DISTINCT ON (a.instrument_id) a.instrument_id, a.decision FROM cts.agent_decisions a
+                      WHERE a.bank_id = :bank AND a.created_at >= (:starts)::timestamptz - interval '7 days'
+                      ORDER BY a.instrument_id, a.created_at DESC) s ON s.instrument_id = h.instrument_id
+         WHERE e.event IN ('MAKER_DECIDED', 'DECIDED') AND {_day('e.at')}
          GROUP BY 1, 2, 3, 4"""),
     _report("maker-checker", "MAKER_CHECKER_REGISTER", (MANAGER, COMPLIANCE, EXAMINER),
             ("instrument:INSTRUMENT", "maker:MAKER", "maker_decision:MAKER_DECISION", "checker:CHECKER",
@@ -166,17 +171,19 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
           FROM cts.human_review_history m
           JOIN cts.human_review_items h ON h.review_id = m.review_id AND h.direction = 'INWARD'
           LEFT JOIN cts.cheque_instruments ci ON ci.bank_id = h.bank_id AND ci.instrument_id = h.instrument_id
-          LEFT JOIN LATERAL (SELECT d.actor, d.detail->>'decision' AS said FROM cts.human_review_history d
-                              WHERE d.review_id = m.review_id AND d.event = 'DECIDED' AND d.at >= m.at
-                              ORDER BY d.at LIMIT 1) c ON TRUE
+          LEFT JOIN (SELECT DISTINCT ON (x.review_id) x.review_id, x.actor, x.detail->>'decision' AS said, x.at
+                       FROM cts.human_review_history x
+                      WHERE x.bank_id = :bank AND x.event = 'DECIDED' AND x.at >= :starts
+                      ORDER BY x.review_id, x.at) c ON c.review_id = m.review_id AND c.at >= m.at
          WHERE m.bank_id = :bank AND m.event = 'MAKER_DECIDED' AND {_day('m.at')}
         UNION ALL
         SELECT NULL::text AS pu_id, e.branch_id, NULL::text AS smb_id,
                s.instrument_id::text AS instrument, s.maker_id::text AS maker, s.maker_decision, s.checker_id::text AS checker,
                CASE WHEN s.checker_id IS NULL THEN NULL ELSE s.status END AS checker_decision
           FROM cts.outward_review_stage s
-          LEFT JOIN LATERAL (SELECT o.branch_id FROM cts.outward_scan_events o WHERE o.bank_id = s.bank_id
-                              AND o.instrument_id = s.instrument_id LIMIT 1) e ON TRUE
+          LEFT JOIN (SELECT DISTINCT ON (o.instrument_id) o.instrument_id, o.branch_id FROM cts.outward_scan_events o
+                      WHERE o.bank_id = :bank AND o.scanned_at >= (:starts)::timestamptz - interval '30 days'
+                      ORDER BY o.instrument_id, o.scanned_at DESC) e ON e.instrument_id = s.instrument_id
          WHERE s.bank_id = :bank AND {_day('s.made_at')}"""),
     _report("high-value", "HIGH_VALUE_CHEQUE_REGISTER", (MANAGER, COMPLIANCE),
             ("instrument:INSTRUMENT", "account:ACCOUNT", "value_band:VALUE_BAND", "decision:DECISION",
@@ -184,9 +191,13 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
         SELECT ci.pu_id, ci.branch_id, ci.sub_member_id AS smb_id, {_ITEM} AS instrument,
                '****' || right(ci.account_last4, 4) AS account, ci.amount_range AS value_band,
                COALESCE(ci.final_decision, {_OUTCOME}) AS decision,
-               (SELECT h.assigned_reviewer_id FROM cts.human_review_items h WHERE h.bank_id = ci.bank_id
-                   AND h.instrument_id = ci.instrument_id AND h.status = 'DECIDED' LIMIT 1) AS decided_by
+               h.assigned_reviewer_id AS decided_by
           FROM cts.cheque_instruments ci
+          {_DECISIONS}
+          LEFT JOIN (SELECT DISTINCT ON (r.instrument_id) r.instrument_id, r.assigned_reviewer_id
+                       FROM cts.human_review_items r WHERE r.bank_id = :bank AND r.created_at >= :starts
+                        AND r.status = 'DECIDED' ORDER BY r.instrument_id, r.created_at DESC) h
+                 ON h.instrument_id = ci.instrument_id
          WHERE ci.bank_id = :bank AND ci.amount_range IN ('HIGH_VALUE', 'VERY_HIGH_VALUE') AND {_day('ci.received_at')}"""),
     _report("branch-scorecard", "BRANCH_AND_PU_SCORECARD", (MANAGER, BRANCH),
             ("scanned:SCANNED", "image_rejections:IMAGE_REJECTIONS", "mismatches:MISMATCHES",
@@ -240,8 +251,9 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                count(DISTINCT ci.instrument_id) FILTER (WHERE ci.filed_at IS NULL) AS open
           FROM cts.cheque_instruments ci
           JOIN cts.agent_decisions d ON d.bank_id = ci.bank_id AND d.instrument_id = ci.instrument_id
-          LEFT JOIN LATERAL (SELECT r.reviewer_notes FROM cts.human_review_items r WHERE r.bank_id = ci.bank_id
-                              AND r.instrument_id = ci.instrument_id AND r.reviewer_decision = 'RETURN' LIMIT 1) h ON TRUE
+          LEFT JOIN (SELECT DISTINCT ON (r.instrument_id) r.instrument_id, r.reviewer_notes FROM cts.human_review_items r
+                      WHERE r.bank_id = :bank AND r.created_at >= :starts AND r.reviewer_decision = 'RETURN'
+                      ORDER BY r.instrument_id, r.created_at DESC) h ON h.instrument_id = ci.instrument_id
          WHERE ci.bank_id = :bank AND {_day('ci.received_at')}
            AND (d.alteration_detected OR d.fraud_score >= :fraud_threshold)
          GROUP BY 1, 2, 3"""),
@@ -264,7 +276,8 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                count(*) FILTER (WHERE c.status IS NULL AND e.scanned_at < now() - make_interval(days => :hold_days)) AS late_handovers,
                count(*) FILTER (WHERE c.status = 'MISSING') AS missing
           FROM cts.outward_scan_events e
-          LEFT JOIN cts.instrument_custody c ON c.bank_id = e.bank_id AND c.instrument_id = e.instrument_id
+          LEFT JOIN (SELECT DISTINCT ON (k.instrument_id) k.instrument_id, k.status FROM cts.instrument_custody k
+                      WHERE k.bank_id = :bank ORDER BY k.instrument_id) c ON c.instrument_id = e.instrument_id
          WHERE e.bank_id = :bank AND e.outcome = 'ACCEPTED' AND e.instrument_id IS NOT NULL AND {_day('e.scanned_at')}
          GROUP BY e.branch_id"""),
     _report("access-config", "ACCESS_AND_CONFIGURATION_CHANGES", (IT_ADMIN, COMPLIANCE, EXAMINER),
@@ -357,6 +370,8 @@ def build_query(report: Report, user: UserContext, *, date_from: dt.date, date_t
     own = ", ".join(f"r.{f}" for f in fields)
     selected = ", ".join(f"scoped.{f}" for f in fields)
     sql = (
+        # joined as whole sets: a row-by-row plan took minutes on 20,000 cheques (pg_hint_plan, this query only)
+        "/*+ Set(enable_nestloop off) */ "
         f"SELECT COALESCE(u.pu_name, scoped.pu_id) AS processing_unit, COALESCE(b.branch_name, scoped.branch_id) AS branch, {selected} "
         # the unit of a row is its own, or else its branch's
         f"FROM (SELECT COALESCE(r.pu_id, br.pu_id) AS pu_id, r.branch_id, COALESCE(r.smb_id, br.smb_id::text) AS smb_id, {own} FROM ({report.sql}) r "
