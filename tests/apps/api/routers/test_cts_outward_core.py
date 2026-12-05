@@ -9,7 +9,6 @@ Routes tested:
   PATCH /v1/cts/outward/lots/{lot_id}/seal
   POST /v1/cts/outward/lots/seal-all
   GET  /v1/cts/outward/sessions/{session_id}/report
-  POST /v1/cts/vault/upload/{vault_type}
   GET  /v1/cts/vault/batches/{batch_id}
   GET  /v1/cts/vault/batches/{batch_id}/errors.csv
   POST /v1/cts/outward/scanner/session/open
@@ -295,53 +294,6 @@ class TestSessionReport:
         with TestClient(app) as c:
             resp = c.get("/v1/cts/outward/sessions/SESS-001/report")
         assert resp.status_code == 503
-
-
-# ── 8. POST /vault/upload/{vault_type} ───────────────────────────────────────
-
-class TestVaultUpload:
-    def test_unknown_vault_type_422(self):
-        app = _make_app()
-        with TestClient(app) as c:
-            resp = c.post(
-                "/v1/cts/vault/upload/UNKNOWN_TYPE",
-                files={"file": ("test.csv", b"col1,col2\nval1,val2", "text/csv")},
-            )
-        assert resp.status_code == 422
-
-    def test_empty_file_422(self):
-        app = _make_app()
-        with TestClient(app) as c:
-            resp = c.post(
-                "/v1/cts/vault/upload/PPS",
-                files={"file": ("empty.csv", b"", "text/csv")},
-            )
-        assert resp.status_code == 422
-
-    def test_fraud_analyst_allowed(self):
-        """VaultUpload has no role check — any authenticated user can upload (bank scoped)."""
-        from unittest.mock import patch as _patch
-
-        mock_result = MagicMock()
-        mock_result.batch_id = "BATCH-001"
-        mock_result.rows_total = 1
-        mock_result.rows_processed = 1
-        mock_result.rows_failed = 0
-        mock_result.errors = []
-
-        mock_processor = MagicMock()
-        mock_processor.process = AsyncMock(return_value=mock_result)
-
-        app = _make_app(ctx=_ctx("fraud_analyst"))
-        with _patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor", return_value=mock_processor), \
-             _patch("apps.api.routers.cts_outward_core.VaultUploadProcessor", mock_processor, create=True):
-            with TestClient(app) as c:
-                resp = c.post(
-                    "/v1/cts/vault/upload/PPS",
-                    files={"file": ("test.csv", b"col1,col2\nval1,val2", "text/csv")},
-                )
-        assert resp.status_code == 200
-        assert resp.json()["vault_type"] == "PPS"
 
 
 # ── 9. GET /vault/batches/{batch_id} ─────────────────────────────────────────

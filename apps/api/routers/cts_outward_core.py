@@ -1,5 +1,5 @@
 """
-CTS Outward Core router — scanner upload, lot management, vault upload, clearing session.
+CTS Outward Core router — scanner upload, lot management, vault batches, clearing session.
 
 Routes:
   POST  /v1/cts/outward/scan/upload-url
@@ -9,7 +9,6 @@ Routes:
   PATCH /v1/cts/outward/lots/{lot_id}/seal
   POST  /v1/cts/outward/lots/seal-all
   GET   /v1/cts/outward/sessions/{session_id}/report
-  POST  /v1/cts/vault/upload/{vault_type}
   GET   /v1/cts/vault/batches/{batch_id}
   GET   /v1/cts/vault/batches/{batch_id}/errors.csv
   POST  /v1/cts/outward/scanner/session/open
@@ -24,7 +23,7 @@ from datetime import date, datetime, timezone
 from typing import List, Literal, Optional
 
 import structlog
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from apps.api.schemas.types import IsoTimestamp, OptIsoTimestamp
@@ -34,7 +33,6 @@ from apps.api.routers.cts_deps import (
     get_current_user_context,
     get_current_bank_id,
     get_temporal_client,
-    get_kafka_producer,
 )
 from shared.messages import get_message
 from shared.auth.rbac import Role, UserContext
@@ -59,7 +57,6 @@ _VAULT_TABLE_MAP: dict[str, str] = {
     "ACCOUNT_DETAIL": "cts.account_vault_detail",
     "SIGNATURE":      "cts.account_signatories",
 }
-_VALID_VAULT_TYPES = frozenset(_VAULT_TABLE_MAP)
 
 _HUB_SUMMARY_SQL = """
     SELECT
@@ -223,18 +220,6 @@ class SessionReportMeta(BaseModel):
     pdf_url:          Optional[str] = None
 
 
-class VaultUploadResponse(BaseModel):
-    model_config = ConfigDict(frozen=True)
-    batch_id: str
-    vault_type: str
-    db_table: str
-    status: str
-    rows_total: int
-    rows_processed: int
-    rows_failed: int
-    errors_preview: list[dict]
-
-
 class VaultBatchStatusResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
     batch_id: str
@@ -366,56 +351,6 @@ def _row_to_branch_summary(row: dict) -> BranchSessionSummary:
 
 
 from modules.cts.lot.db_lots import ensure_open_lot as _ensure_open_lot  # noqa: E402  (moved; alias kept)
-
-
-def _vault_status(rows_processed: int, rows_failed: int) -> str:
-    if rows_processed == 0 and rows_failed > 0:
-        return "FAILED"
-    if rows_failed > 0:
-        return "PARTIAL"
-    return "COMPLETE"
-
-
-def _publish_vault_batch_event(
-    kafka_producer,
-    *,
-    batch_id: str,
-    bank_id: str,
-    vault_type: str,
-    status: str,
-    rows_total: int,
-    rows_processed: int,
-    rows_failed: int,
-) -> None:
-    """Emit Kafka event on PARTIAL or FAILED batch → alert dispatcher."""
-    if kafka_producer is None or rows_failed == 0:
-        return
-    event_type = "VAULT_BATCH_FAILED" if rows_processed == 0 else "VAULT_BATCH_PARTIAL"
-    try:
-        kafka_producer.publish(
-            topic="platform.audit.events",
-            event_type=event_type,
-            payload={
-                "batch_id": batch_id,
-                "vault_type": vault_type,
-                "db_table": _VAULT_TABLE_MAP.get(vault_type, "unknown"),
-                "bank_id": bank_id,
-                "rows_total": rows_total,
-                "rows_processed": rows_processed,
-                "rows_failed": rows_failed,
-            },
-            bank_id=bank_id,
-        )
-        log.warning(
-            "vault.batch_alert_emitted",
-            batch_id=batch_id,
-            bank_id=bank_id,
-            vault_type=vault_type,
-            event_type=event_type,
-            rows_failed=rows_failed,
-        )
-    except Exception as exc:
-        log.error("vault.batch_alert_publish_failed", batch_id=batch_id, error=str(exc))
 
 
 # ─── Routes ──────────────────────────────────────────────────────────────────
@@ -812,120 +747,6 @@ async def get_session_report(
         status=row["status"],
         html_url=html_url,
         pdf_url=pdf_url,
-    )
-
-
-@router_v1.post(
-    "/vault/upload/{vault_type}",
-    response_model=VaultUploadResponse,
-    status_code=status.HTTP_200_OK,
-)
-async def upload_vault_csv(
-    vault_type: str,
-    request: Request,
-    file: UploadFile = File(...),
-    ctx: UserContext = Depends(get_current_user_context),
-) -> VaultUploadResponse:
-    bank_id = ctx.bank_id
-    vault_type = vault_type.upper()
-
-    if vault_type not in _VALID_VAULT_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "error_code": "VAULT_UNKNOWN_TYPE",
-                "message": get_message("API_VAULT_TYPE_MUST_BE_ONE", sorted=sorted(_VALID_VAULT_TYPES)),
-                "request_id": request.headers.get("X-Request-Id", ""),
-            },
-        )
-
-    csv_bytes = await file.read()
-    if not csv_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "error_code": "VAULT_EMPTY_FILE",
-                "message": get_message("API_UPLOADED_FILE_IS_EMPTY"),
-                "request_id": request.headers.get("X-Request-Id", ""),
-            },
-        )
-
-    db_pool = getattr(request.app.state, "db_pool", None)
-    vaults: dict = getattr(request.app.state, "vault_instances", {}) or {}
-    minio_client = getattr(request.app.state, "minio_client", None)
-
-    from modules.cts.vaults.vault_upload_processor import VaultUploadProcessor
-
-    error_file_bucket: Optional[str] = None
-    if minio_client is not None:
-        try:
-            error_file_bucket = await config_service.get("vault.error_files.bucket")
-        except Exception:
-            error_file_bucket = "astra-vault-errors"
-
-    processor = VaultUploadProcessor(
-        bank_id=bank_id,
-        db_pool=db_pool,
-        cheque_leaf_vault=vaults.get("cheque_leaf"),
-        account_vault=vaults.get("account"),
-        signature_vault=vaults.get("signature"),
-        pps_vault=vaults.get("pps"),
-        minio_client=minio_client,
-        error_file_bucket=error_file_bucket,
-    )
-
-    try:
-        result = await processor.process(
-            vault_type=vault_type,
-            csv_content=csv_bytes,
-            changed_by=f"user:{ctx.user_id}",
-            filename=file.filename,
-            upload_channel="UI",
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "error_code": "VAULT_PARSE_ERROR",
-                "message": str(exc),
-                "request_id": request.headers.get("X-Request-Id", ""),
-            },
-        ) from exc
-
-    batch_status = _vault_status(result.rows_processed, result.rows_failed)
-
-    _publish_vault_batch_event(
-        get_kafka_producer(request),
-        batch_id=result.batch_id,
-        bank_id=bank_id,
-        vault_type=vault_type,
-        status=batch_status,
-        rows_total=result.rows_total,
-        rows_processed=result.rows_processed,
-        rows_failed=result.rows_failed,
-    )
-
-    log.info(
-        "vault.upload_complete",
-        batch_id=result.batch_id,
-        bank_id=bank_id,
-        vault_type=vault_type,
-        db_table=_VAULT_TABLE_MAP[vault_type],
-        status=batch_status,
-        rows_total=result.rows_total,
-        rows_processed=result.rows_processed,
-        rows_failed=result.rows_failed,
-    )
-
-    return VaultUploadResponse(
-        batch_id=result.batch_id,
-        vault_type=vault_type,
-        db_table=_VAULT_TABLE_MAP[vault_type],
-        status=batch_status,
-        rows_total=result.rows_total,
-        rows_processed=result.rows_processed,
-        rows_failed=result.rows_failed,
-        errors_preview=result.errors[:20],
     )
 
 

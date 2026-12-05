@@ -35,7 +35,7 @@ BANK_ID = "saraswat-coop"
 USER_ID  = "nilesh.shah"
 
 
-def _ctx(bank_id: str = BANK_ID, role: Role = Role.OPS_MANAGER) -> UserContext:
+def _ctx(bank_id: str = BANK_ID, role: Role = Role.BANK_IT_ADMIN) -> UserContext:
     return UserContext(
         user_id=USER_ID,
         role=role,
@@ -45,12 +45,15 @@ def _ctx(bank_id: str = BANK_ID, role: Role = Role.OPS_MANAGER) -> UserContext:
     )
 
 
-def _make_app(bank_id: str = BANK_ID) -> FastAPI:
-    from apps.api.routers.cts_outward_core import router_v1
+def _make_app(bank_id: str = BANK_ID, role: Role = Role.BANK_IT_ADMIN) -> FastAPI:
+    # upload is served by vault_upload; batch status and errors.csv by cts_outward_core
+    from apps.api.routers import cts_outward_core, vault_upload
     from apps.api.routers.cts_deps import get_current_user_context
     app = FastAPI()
-    app.include_router(router_v1)
-    app.dependency_overrides[get_current_user_context] = lambda: _ctx(bank_id)
+    app.include_router(vault_upload.router_v1)
+    app.include_router(cts_outward_core.router_v1)
+    app.dependency_overrides[get_current_user_context] = lambda: _ctx(bank_id, role)
+    app.dependency_overrides[vault_upload.get_current_user_context] = lambda: _ctx(bank_id, role)
     return app
 
 
@@ -85,7 +88,7 @@ def _make_upload_result(
 class TestVaultUploadAuth:
     def test_unauthenticated_upload_returns_401(self):
         """No auth → 401. The route requires get_current_user_context."""
-        from apps.api.routers.cts_outward_core import router_v1
+        from apps.api.routers.vault_upload import router_v1
         app = FastAPI()
         app.include_router(router_v1)   # no dependency override → real auth
         client = TestClient(app, raise_server_exceptions=False)
@@ -195,20 +198,15 @@ class TestVaultUploadHappyPath:
     def test_response_has_vault_type(self):
         assert self._upload("PPS").json()["vault_type"] == "PPS"
 
-    def test_pps_db_table_is_pps_vault_entries(self):
-        assert self._upload("PPS").json()["db_table"] == "cts.pps_vault_entries"
-
-    def test_cheque_book_db_table_correct(self):
-        assert self._upload("CHEQUE_BOOK").json()["db_table"] == "cts.cheque_books"
-
-    def test_leaf_status_db_table_correct(self):
-        assert self._upload("LEAF_STATUS").json()["db_table"] == "cts.cheque_leaves"
-
-    def test_account_detail_db_table_correct(self):
-        assert self._upload("ACCOUNT_DETAIL").json()["db_table"] == "cts.account_vault_detail"
-
-    def test_signature_db_table_correct(self):
-        assert self._upload("SIGNATURE").json()["db_table"] == "cts.account_signatories"
+    @pytest.mark.parametrize("role,vault_type,code", [
+        (Role.FRAUD_ANALYST, "PPS", 403), (Role.OPS_MANAGER, "SIGNATURE", 403), (Role.OPS_MANAGER, "PPS", 200)])
+    def test_only_the_allowed_roles_may_upload(self, role, vault_type, code):
+        app = _make_app(role=role)
+        with patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor") as MockProc:
+            MockProc.return_value.process = AsyncMock(return_value=_make_upload_result())
+            r = TestClient(app).post(f"/v1/cts/vault/upload/{vault_type}",
+                                     files={"file": ("x.csv", _pps_csv(), "text/csv")})
+        assert r.status_code == code
 
     def test_all_valid_rows_gives_complete_status(self):
         assert self._upload().json()["status"] == "COMPLETE"
@@ -265,15 +263,15 @@ class TestVaultUploadHappyPath:
             channel = process_call.kwargs.get("upload_channel")
             assert channel == "UI"
 
-    def test_errors_preview_empty_on_clean_batch(self):
+    def test_errors_empty_on_clean_batch(self):
         body = self._upload().json()
-        assert body["errors_preview"] == []
+        assert body["errors"] == []
 
     def test_kafka_not_published_when_zero_failures(self):
         """No PARTIAL notification when all rows succeed."""
         app = _make_app()
         result = _make_upload_result(rows_failed=0)
-        kafka = MagicMock()
+        kafka = MagicMock(publish=AsyncMock())
         app.state.kafka_producer = kafka
         with patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor") as MockProc:
             MockProc.return_value.process = AsyncMock(return_value=result)
@@ -314,8 +312,8 @@ class TestVaultUploadPartialBatch:
         assert body["rows_failed"] == 3
         assert body["rows_processed"] == 7
 
-    def test_errors_preview_capped_at_20(self):
-        """Inline errors_preview shows at most 20 rows — full list at /errors.csv."""
+    def test_errors_capped_at_20(self):
+        """Inline errors shows at most 20 rows — full list at /errors.csv."""
         app = _make_app()
         errors = [{"row": i + 2, "error": f"err {i}"} for i in range(50)]
         result = _make_upload_result(rows_total=50, rows_processed=0, rows_failed=50, errors=errors)
@@ -326,7 +324,7 @@ class TestVaultUploadPartialBatch:
                 "/v1/cts/vault/upload/PPS",
                 files={"file": ("pps.csv", _pps_csv(50), "text/csv")},
             )
-        assert len(r.json()["errors_preview"]) == 20
+        assert len(r.json()["errors"]) == 20
 
     def test_all_rows_failed_gives_failed_status(self):
         app = _make_app()
@@ -346,7 +344,7 @@ class TestVaultUploadPartialBatch:
         app = _make_app()
         result = _make_upload_result(rows_total=10, rows_processed=7, rows_failed=3,
                                      errors=[{"row": 2, "error": "bad"}])
-        kafka = MagicMock()
+        kafka = MagicMock(publish=AsyncMock())
         app.state.kafka_producer = kafka
         with patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor") as MockProc:
             MockProc.return_value.process = AsyncMock(return_value=result)
@@ -355,7 +353,11 @@ class TestVaultUploadPartialBatch:
                 "/v1/cts/vault/upload/PPS",
                 files={"file": ("pps.csv", _pps_csv(10), "text/csv")},
             )
-        kafka.publish.assert_called_once()
+        kafka.publish.assert_awaited_once()
+        sent = kafka.publish.await_args.kwargs
+        # only what the real producer accepts (the first version passed arguments it does not take, un-awaited)
+        assert set(sent) == {"topic", "event_type", "payload", "schema_version"}
+        assert (sent["event_type"], sent["payload"]["bank_id"]) == ("VAULT_BATCH_PARTIAL", BANK_ID)
 
 
 # ---------------------------------------------------------------------------
@@ -375,7 +377,7 @@ class TestVaultUploadParseError:
                 files={"file": ("pps.csv", b"bad,csv\n1,2", "text/csv")},
             )
         assert r.status_code == 422
-        assert r.json()["detail"]["error_code"] == "VAULT_PARSE_ERROR"
+        assert r.json()["detail"]["error_code"] == "VAULT_UPLOAD_INVALID"
 
     def test_parse_error_message_in_response(self):
         app = _make_app()
@@ -707,43 +709,3 @@ class TestVaultBatchErrorsCsvMinIO:
         client = TestClient(app, raise_server_exceptions=False)
         r = client.get("/v1/cts/vault/batches/batch-uuid-001/errors.csv")
         assert r.status_code == 200
-
-
-# ---------------------------------------------------------------------------
-# 10. upload_vault_csv passes minio_client + error_file_bucket to processor
-# ---------------------------------------------------------------------------
-
-class TestVaultUploadPassesMinioClient:
-    def test_upload_passes_minio_client_from_app_state(self):
-        """VaultUploadProcessor must receive minio_client from app.state."""
-        app = _make_app()
-        mc = MagicMock()
-        app.state.minio_client = mc
-        result = _make_upload_result()
-        with patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor") as MockProc:
-            MockProc.return_value.process = AsyncMock(return_value=result)
-            client = TestClient(app, raise_server_exceptions=False)
-            client.post(
-                "/v1/cts/vault/upload/PPS",
-                files={"file": ("pps.csv", _pps_csv(), "text/csv")},
-            )
-        call_kwargs = MockProc.call_args.kwargs
-        assert call_kwargs.get("minio_client") is mc
-
-    def test_upload_passes_error_file_bucket_from_config(self):
-        """VaultUploadProcessor must receive error_file_bucket from config_service."""
-        app = _make_app()
-        mc = MagicMock()
-        app.state.minio_client = mc   # must be non-None for bucket to be fetched
-        result = _make_upload_result()
-        with patch("modules.cts.vaults.vault_upload_processor.VaultUploadProcessor") as MockProc:
-            MockProc.return_value.process = AsyncMock(return_value=result)
-            with patch("apps.api.routers.cts_outward_core.config_service") as mock_cs:
-                mock_cs.get = AsyncMock(return_value="astra-vault-errors")
-                client = TestClient(app, raise_server_exceptions=False)
-                client.post(
-                    "/v1/cts/vault/upload/PPS",
-                    files={"file": ("pps.csv", _pps_csv(), "text/csv")},
-                )
-        call_kwargs = MockProc.call_args.kwargs
-        assert call_kwargs.get("error_file_bucket") == "astra-vault-errors"

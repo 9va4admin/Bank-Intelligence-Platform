@@ -89,6 +89,24 @@ def _get_vault_upload_deps(request: Request):
     return db_pool, cheque_leaf_vault_factory, account_vault_factory, signature_vault_factory
 
 
+async def _announce_failed_rows(request: Request, bank_id: str, vault_type: str, result) -> None:
+    """Rows that were not stored are told to the alerting side. A failure to tell never fails the upload."""
+    producer = getattr(request.app.state, "kafka_producer", None)
+    if producer is None or not result.rows_failed:
+        return
+    try:
+        await producer.publish(
+            topic="platform.audit.events",
+            event_type="VAULT_BATCH_FAILED" if result.rows_processed == 0 else "VAULT_BATCH_PARTIAL",
+            payload={"bank_id": bank_id, "batch_id": result.batch_id, "vault_type": vault_type,
+                     "rows_total": result.rows_total, "rows_processed": result.rows_processed,
+                     "rows_failed": result.rows_failed},
+            schema_version="1.0",
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.error("vault_upload.batch_alert_publish_failed", batch_id=result.batch_id, error=str(exc))
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -217,6 +235,13 @@ async def upload_vault_csv(
             },
         )
 
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"error_code": "VAULT_EMPTY_FILE", "message": get_message("API_UPLOADED_FILE_IS_EMPTY"),
+                    "request_id": ""},
+        )
+
     db_pool, clf_factory, av_factory, sv_factory = _get_vault_upload_deps(request)
 
     # Resolve per-bank vault instances
@@ -265,6 +290,8 @@ async def upload_vault_csv(
         f"Processed {result.rows_processed}/{result.rows_total} rows."
         + (f" {result.rows_failed} failed." if result.rows_failed else "")
     )
+
+    await _announce_failed_rows(request, ctx.bank_id, vault_type, result)
 
     log.info(
         "vault_upload.complete",
