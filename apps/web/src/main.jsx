@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from './shared/theme/ThemeContext'
 import './index.css'
 import { initMessages } from './shared/messages'
+import { installCsrfFetch } from './shared/api/installCsrfFetch'
+
+installCsrfFetch()   // before any screen sends a request
 
 const queryClient = new QueryClient()
 
