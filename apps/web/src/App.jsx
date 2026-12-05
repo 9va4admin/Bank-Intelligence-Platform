@@ -80,6 +80,7 @@ import Reviews from './modules/alerting/pages/Reviews'
 import AlertSettings from './modules/alerting/pages/AlertSettings'
 import SystemHealth from './modules/observability/pages/SystemHealth'
 import UserManagement from './modules/users/UserManagement'
+import EmailDomains from './modules/users/EmailDomains'
 import ScannerSetupGuide from './modules/admin/pages/ScannerSetupGuide'
 import LoginLog from './modules/admin/pages/LoginLog'
 import SecurityViolations from './modules/admin/pages/SecurityViolations'
@@ -180,6 +181,7 @@ export default function App() {
         <Route path="/profile" element={<Profile />} />
         <Route path="/admin/security-violations" element={<SecurityViolations />} />
         <Route path="/admin/login-log" element={<LoginLog />} />
+        <Route path="/admin/email-domains" element={<EmailDomains />} />
         <Route path="/admin/smoke-test" element={<CTSSmokeTest />} />
         <Route path="/admin/scanner-setup-guide" element={<ScannerSetupGuide />} />
         <Route path="/admin/config/operations" element={<OperationsConfig />} />

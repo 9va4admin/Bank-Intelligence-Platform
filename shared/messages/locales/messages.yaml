@@ -59410,3 +59410,66 @@ UI_PASSWORD_CHANGE_FAILED:
   variables: []
   en: "The password could not be changed. Sign in again."
   hi: ""
+
+UI_USERS_DOMAINS_ABOUT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "A user can be registered only with an email address on one of these domains. One person proposes a change and a different person approves it."
+  hi: ""
+
+UI_USERS_DOMAINS_NONE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "No domain is allowed yet, so no user can be registered."
+  hi: ""
+
+UI_USERS_DOMAINS_WAITING:
+  severity: INFO
+  surface: [UI]
+  variables: [domains, who]
+  en: "Waiting for approval: {domains} (proposed by {who})"
+  hi: ""
+
+UI_USERS_DOMAINS_APPROVE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Approve"
+  hi: ""
+
+UI_USERS_DOMAINS_REJECT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reject"
+  hi: ""
+
+UI_USERS_DOMAINS_REJECTED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Rejected by the checker"
+  hi: ""
+
+UI_USERS_DOMAINS_NEW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "New list of domains"
+  hi: ""
+
+UI_USERS_DOMAINS_REASON:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reason for the change"
+  hi: ""
+
+UI_USERS_DOMAINS_SEND:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Send for approval"
+  hi: ""

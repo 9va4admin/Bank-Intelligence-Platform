@@ -209,7 +209,7 @@ const SIDEBAR_MODULES = [
           { to: '/admin/users',                      label: uiMsg('UI_USERS_MENU_USERS'),    perm: 'user:manage' },
           { to: '/admin/login-log',                  label: uiMsg('UI_USERS_MENU_SIGN_INS'), perm: 'user:manage' },
           { to: '/cts/reports/user-activity',        label: uiMsg('UI_USERS_MENU_ACTIVITY'), perm: 'user:manage' },
-          { to: '/cts/config/thresholds', label: uiMsg('UI_USERS_MENU_DOMAINS'),  perm: 'user:manage' },
+          { to: '/admin/email-domains',              label: uiMsg('UI_USERS_MENU_DOMAINS'),  perm: 'login_log:read' },
         ],
       },
     ],
@@ -350,7 +350,7 @@ function useBreadcrumb(pathname, reports) {
 }
 
 function activeModuleId(pathname) {
-  if (['/admin/users', '/admin/login-log', '/cts/reports/user-activity'].some(p => pathname.startsWith(p))) return 'users'
+  if (['/admin/users', '/admin/login-log', '/admin/email-domains', '/cts/reports/user-activity'].some(p => pathname.startsWith(p))) return 'users'
   if (
     pathname.startsWith('/admin') ||
     pathname.startsWith('/cts/config') ||
