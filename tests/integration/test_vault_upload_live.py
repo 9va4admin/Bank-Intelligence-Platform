@@ -36,6 +36,7 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
 
     from apps.api.routers import cts_outward_core, vault_upload
     from apps.api.vault_wiring import wire_vault_upload
+    from modules.cts.vaults.canceled_leaf_bloom import CanceledLeafBloom
     from shared.config.config_service import config_service
     from shared.db.codecs import register_lenient_codecs
     from shared.utils.pii_crypto import hash_account_number
@@ -57,6 +58,10 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
     app.dependency_overrides[vault_upload.get_current_user_context] = lambda: admin
     app.dependency_overrides[cts_outward_core.get_current_user_context] = lambda: admin
     batches: list[str] = []
+    # The quick filter cannot forget one entry, so the bank's filter is put back as it was found.
+    raw = aioredis.from_url(REDIS)
+    filter_keys = (f"bloom:canceled:{BANK}", f"bloom:canceled:{BANK}:bits", f"bloom:canceled:{BANK}:bits:params")
+    found = {k: await raw.dump(k) for k in filter_keys}
     try:
         await wire_vault_upload(app, SimpleNamespace(get_secret=secret))
         files = {
@@ -103,6 +108,7 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
             assert await one("SELECT amount_paise FROM cts.pps_vault_entries" + where) == 29
         assert await redis.hget(f"chq:{BANK}:{h}:000002", "status") == "STOPPED"
         assert await redis.keys(f"pps:{BANK}:{h}*")
+        assert await CanceledLeafBloom(redis_client=redis, bank_id=BANK).check_serial("000002")
     finally:
         async with pool.acquire() as conn:
             for table in ("cheque_books", "cheque_books_history", "cheque_leaves", "cheque_leaves_history",
@@ -115,6 +121,11 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
                     await conn.execute("DELETE FROM cts.vault_upload_batches WHERE id::text=$1", batch)
         for key in await redis.keys(f"*{h}*"):
             await redis.delete(key)
+        for key, dumped in found.items():
+            await raw.delete(key)
+            if dumped is not None:
+                await raw.restore(key, 0, dumped)
+        await raw.aclose()
         await redis.aclose()
         await pool.close()
 
