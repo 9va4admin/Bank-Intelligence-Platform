@@ -7,7 +7,7 @@ import { msg } from '../../../shared/messages'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
-function useSecurityViolations() {
+function useSecurityViolations(isDemo) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -17,31 +17,31 @@ function useSecurityViolations() {
     setError(null)
     try {
       const res = await fetch(`${API_BASE}/v1/admin/security-violations?limit=100`, {
-        headers: { Authorization: `Bearer test-token-${BANK_CONFIG.bank_id}` },
+        credentials: 'include',
       })
       if (!res.ok) throw new Error(msg('UI_COMMON_HTTP', { status: res.status }))
       setData(await res.json())
     } catch (e) {
       setError(e.message)
-      // Fallback to demo data so the page is useful in demo mode
-      setData(DEMO_DATA)
+      setData(null)   // never pass sample incidents off as real; demo mode shows them without reading
     } finally {
       setLoading(false)
     }
   }, [])
 
   const reinstate = useCallback(async (userId) => {
+    if (isDemo) return   // sample incidents
     try {
       await fetch(`${API_BASE}/v1/admin/security-violations/${userId}/reinstate`, {
         method: 'POST',
-        headers: { Authorization: `Bearer test-token-${BANK_CONFIG.bank_id}` },
+        credentials: 'include',
       })
       await load()
     } catch {
       // reload anyway
       await load()
     }
-  }, [load])
+  }, [load, isDemo])
 
   return { data, loading, error, load, reinstate }
 }
@@ -131,7 +131,7 @@ const DEMO_DATA = {
 export default function SecurityViolations() {
   const { isDark } = useTheme()
   const { bankName, isSB, isDemo } = useBankContext()
-  const { data, loading, error, load, reinstate } = useSecurityViolations()
+  const { data, loading, error, load, reinstate } = useSecurityViolations(isDemo)
   const [loaded, setLoaded] = useState(false)
   const [reinstating, setReinstating] = useState(null)
 
@@ -218,7 +218,7 @@ export default function SecurityViolations() {
         <div className={`rounded-xl border overflow-hidden ${th.card}`}>
           <div className={`px-4 py-3 border-b flex items-center justify-between ${th.divider}`}>
             <span className={`text-xs font-semibold uppercase tracking-wide ${th.muted}`}>{msg('UI_SECURITYVIOLATIONS_INCIDENTS')}</span>
-            {error && <span className="text-xs text-amber-400">{msg('UI_SECURITYVIOLATIONS_API_UNAVAILABLE_SHOWING_DEMO_DATA')}</span>}
+            {error && <span className="text-xs text-amber-400">{isDemo ? msg('UI_SECURITYVIOLATIONS_API_UNAVAILABLE_SHOWING_DEMO_DATA') : msg('UI_SECURITYVIOLATIONS_LOAD_FAILED')}</span>}
           </div>
 
           {violations.length === 0 && !loading && (

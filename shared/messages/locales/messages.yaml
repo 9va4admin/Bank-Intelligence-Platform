@@ -6851,6 +6851,12 @@ UI_SECURITYVIOLATIONS_INCIDENTS:
   en: "Incidents"
   hi: ""
 
+UI_SECURITYVIOLATIONS_LOAD_FAILED:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The security incidents could not be read from the server."
+  hi: ""
 UI_SECURITYVIOLATIONS_API_UNAVAILABLE_SHOWING_DEMO_DATA:
   severity: ERROR
   surface: [UI]

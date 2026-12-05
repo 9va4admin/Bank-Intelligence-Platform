@@ -371,6 +371,7 @@ export default function CTSInwardReviewQueue() {
       claimed_by_me: i.claimed_by_me ?? !!i.assigned_to_me,
       amount_display: i.amount_display ?? i.amount_range ?? '',
       queue_tier: i.queue_tier ?? (i.bucket === 'HVC' ? 'high_value' : 'standard'),
+      risk_flags: i.risk_flags ?? (i.reason ? [i.reason] : []),   // the server gives one reason for review
       status: i.assigned_to ? 'CLAIMED' : (i.status ?? 'PENDING'),   // the screen reads 'CLAIMED' as held
     }))
     .filter(i => tierFilter === 'all' || i.queue_tier === tierFilter), [data, tierFilter])

@@ -527,6 +527,9 @@ function isHV(inst, threshold = MOCK_HV_THRESHOLD_SQ) {
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
+
 export default function CTSSubmissionQueue({ mode = 'outward' }) {
   const { isDark } = useTheme()
   const isInward = mode === 'inward'
@@ -558,6 +561,7 @@ export default function CTSSubmissionQueue({ mode = 'outward' }) {
 
   const confirmMutation = useMutation({
     mutationFn: async (instrumentId) => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_SUBMISSIONQUEUE_CONFIRM_FAILED_2'))
       const res = await fetch(`/v1/cts/review/${encodeURIComponent(instrumentId)}/decide`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -578,6 +582,7 @@ export default function CTSSubmissionQueue({ mode = 'outward' }) {
 
   const returnMutation = useMutation({
     mutationFn: async ({ instrumentId, reason }) => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_SUBMISSIONQUEUE_RETURN_FAILED_2'))
       const res = await fetch(`/v1/cts/review/${encodeURIComponent(instrumentId)}/decide`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

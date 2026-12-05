@@ -286,6 +286,9 @@ function SMBDetailPanel({ smb, isDark, onClose, onVaultSync }) {
 
 // ── Main Page ────────────────────────────────────────────────────────────────
 
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
+
 export default function CTSSMBRegistry() {
   const { bankName, bankIfsc, isSB, isSMB } = useBankContext()
   const { isDark } = useTheme()
@@ -312,6 +315,7 @@ export default function CTSSMBRegistry() {
 
   const syncMutation = useMutation({
     mutationFn: async (sub_member_id) => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_MCPCONFIG_SYNC_TRIGGER_FAILED_2'))
       const res = await fetch(`/v1/cts/smb/${encodeURIComponent(sub_member_id)}/vault-sync`, {
         method: 'POST',
         credentials: 'include',

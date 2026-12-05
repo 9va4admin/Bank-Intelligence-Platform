@@ -45,6 +45,9 @@ function buildQrData(instr, ifsc) {
   return `ASTRA-ENDORSE|${ifsc}|${instr.id}|${instr.suffix}|${PRESENTATION_DATE}`
 }
 
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
+
 export default function CTSEndorsement() {
   const { bankId, bankName, bankIfsc, bankType, isSB, isSMB } = useBankContext()
   const TEMPLATE = {
@@ -95,6 +98,7 @@ export default function CTSEndorsement() {
 
   const endorseMutation = useMutation({
     mutationFn: async ({ lot, ids }) => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_ENDORSEMENT_ENDORSEMENT_FAILED_2'))
       const res = await fetch('/v1/cts/endorsement/batch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

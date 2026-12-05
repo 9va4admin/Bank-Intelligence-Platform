@@ -146,6 +146,7 @@ function DownloadBtn({ label, icon, filename, disabled, isDark }) {
 
   const downloadMutation = useMutation({
     mutationFn: async () => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_PRESENTMENTFILE_FILE_NOT_AVAILABLE_2'))
       const res = await fetch(
         `/v1/cts/outward/files/${encodeURIComponent(filename)}/download-url`,
         { credentials: 'include' }
@@ -345,6 +346,9 @@ function HistoryRow({ batch, isDark }) {
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
+
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
 
 export default function CTSPresentmentFile() {
   const { bankIfsc, bankName, isSB, isSMB } = useBankContext()

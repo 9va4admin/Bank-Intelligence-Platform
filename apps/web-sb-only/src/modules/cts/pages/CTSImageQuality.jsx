@@ -91,6 +91,9 @@ function buildStats(instruments) {
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
+
 export default function CTSImageQuality() {
   const { bankId, bankName, bankIfsc, bankType, isSB, isSMB } = useBankContext()
   const { isDark } = useTheme()
@@ -111,6 +114,7 @@ export default function CTSImageQuality() {
 
   const rescanMutation = useMutation({
     mutationFn: async (id) => {
+      if (SAMPLE_ROWS) throw new Error(msg('UI_IMAGEQUALITY_RE_SCAN_TRIGGER_FAILED_2'))
       const res = await fetch(`/v1/cts/iqa/${encodeURIComponent(id)}/rescan`, {
         method: 'POST',
         credentials: 'include',

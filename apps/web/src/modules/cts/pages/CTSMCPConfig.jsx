@@ -602,7 +602,8 @@ export default function CTSMCPConfig() {
         method: editRow ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() },
         credentials: 'include',
-        body: JSON.stringify(form),
+        // A box left empty is not sent: on an edit the server would store the blank over what it has.
+        body: JSON.stringify(Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''))),
       })
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || uiMsg('UI_MCPCONFIG_SAVE_FAILED')) }
       return res.json()

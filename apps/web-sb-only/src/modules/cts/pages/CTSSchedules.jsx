@@ -77,7 +77,7 @@ function ModuleBadge({ module, isDark }) {
 
 // ── Edit Schedule Modal ──────────────────────────────────────────────────────
 
-function EditScheduleModal({ schedule, isDark, onClose, onSave }) {
+function EditScheduleModal({ schedule, isSample, isDark, onClose, onSave }) {
   const [cron, setCron] = useState(schedule.cron)
   const [preset, setPreset] = useState(
     CRON_PRESETS.find(p => p.value === schedule.cron) ? schedule.cron : '__custom__'
@@ -105,6 +105,7 @@ function EditScheduleModal({ schedule, isDark, onClose, onSave }) {
   const handleSave = async () => {
     setSaving(true)
     try {
+      if (isSample) throw new Error(msg('UI_SCHEDULES_FAILED_TO_UPDATE_SCHEDULE_2'))
       const res = await fetch(`/v1/cts/schedules/${encodeURIComponent(schedule.schedule_id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -233,6 +234,8 @@ export default function CTSSchedules() {
 
   const toggleMutation = useMutation({
     mutationFn: async ({ scheduleId, action }) => {
+      // when the list cannot be read, sample rows are shown; they send nothing
+      if (!data?.schedules) throw new Error(msg('UI_SCHEDULES_TOGGLE_FAILED_2'))
       const res = await fetch(`/v1/cts/schedules/${encodeURIComponent(scheduleId)}/${action}`, {
         method: 'POST',
         credentials: 'include',
@@ -370,6 +373,7 @@ export default function CTSSchedules() {
       {editing && (
         <EditScheduleModal
           schedule={editing}
+          isSample={!data?.schedules}
           isDark={isDark}
           onClose={() => setEditing(null)}
           onSave={handleSave}

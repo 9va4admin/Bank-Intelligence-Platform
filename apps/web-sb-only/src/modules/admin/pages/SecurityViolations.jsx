@@ -6,6 +6,9 @@ import { msg } from '../../../shared/messages'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
+// This app has no demo switch: with nobody signed in it shows sample incidents.
+const signedIn = () => !!sessionStorage.getItem('astra-csrf')
+
 function useSecurityViolations() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -16,24 +19,24 @@ function useSecurityViolations() {
     setError(null)
     try {
       const res = await fetch(`${API_BASE}/v1/admin/security-violations?limit=100`, {
-        headers: { Authorization: 'Bearer test-token-saraswat-coop' },
+        credentials: 'include',
       })
       if (!res.ok) throw new Error(msg('UI_COMMON_HTTP_2', { status: res.status }))
       setData(await res.json())
     } catch (e) {
       setError(e.message)
-      // Fallback to demo data so the page is useful in demo mode
-      setData(DEMO_DATA)
+      setData(signedIn() ? null : DEMO_DATA)
     } finally {
       setLoading(false)
     }
   }, [])
 
   const reinstate = useCallback(async (userId) => {
+    if (!signedIn()) return   // sample incidents
     try {
       await fetch(`${API_BASE}/v1/admin/security-violations/${userId}/reinstate`, {
         method: 'POST',
-        headers: { Authorization: 'Bearer test-token-saraswat-coop' },
+        credentials: 'include',
       })
       await load()
     } catch {
@@ -216,7 +219,7 @@ export default function SecurityViolations() {
         <div className={`rounded-xl border overflow-hidden ${th.card}`}>
           <div className={`px-4 py-3 border-b flex items-center justify-between ${th.divider}`}>
             <span className={`text-xs font-semibold uppercase tracking-wide ${th.muted}`}>{msg('UI_SECURITYVIOLATIONS_INCIDENTS_2')}</span>
-            {error && <span className="text-xs text-amber-400">{msg('UI_SECURITYVIOLATIONS_API_UNAVAILABLE_SHOWING_DEMO_DATA_2')}</span>}
+            {error && <span className="text-xs text-amber-400">{signedIn() ? msg('UI_SECURITYVIOLATIONS_LOAD_FAILED') : msg('UI_SECURITYVIOLATIONS_API_UNAVAILABLE_SHOWING_DEMO_DATA_2')}</span>}
           </div>
 
           {violations.length === 0 && !loading && (

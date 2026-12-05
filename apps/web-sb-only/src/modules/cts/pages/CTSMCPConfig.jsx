@@ -472,9 +472,11 @@ export default function CTSMCPConfig() {
     refetchInterval: 30_000,
   })
   const connections = connData?.connections ?? MOCK_CONNECTIONS
+  const isSample = !connData?.connections   // sample cards send nothing; adding a new connection is the user's own entry
 
   const saveMutation = useMutation({
     mutationFn: async (form) => {
+      if (editRow && isSample) throw new Error(uiMsg('UI_MCPCONFIG_SAVE_FAILED_2'))
       const url = editRow
         ? `/v1/admin/mcp-connections/${encodeURIComponent(editRow.id)}`
         : '/v1/admin/mcp-connections/'
@@ -482,7 +484,8 @@ export default function CTSMCPConfig() {
         method: editRow ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(form),
+        // A box left empty is not sent: on an edit the server would store the blank over what it has.
+        body: JSON.stringify(Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''))),
       })
       if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.detail || uiMsg('UI_MCPCONFIG_SAVE_FAILED_2')) }
       return res.json()
@@ -500,6 +503,7 @@ export default function CTSMCPConfig() {
 
   const testMutation = useMutation({
     mutationFn: async (id) => {
+      if (isSample) throw new Error(uiMsg('UI_MCPCONFIG_TEST_REQUEST_FAILED_2'))
       const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}/test`, {
         method: 'POST', credentials: 'include',
       })
@@ -529,6 +533,7 @@ export default function CTSMCPConfig() {
 
   const syncMutation = useMutation({
     mutationFn: async (id) => {
+      if (isSample) throw new Error(uiMsg('UI_MCPCONFIG_SYNC_TRIGGER_FAILED_2'))
       const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}/sync`, {
         method: 'POST', credentials: 'include',
       })
@@ -553,6 +558,7 @@ export default function CTSMCPConfig() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id) => {
+      if (isSample) throw new Error(uiMsg('UI_MCPCONFIG_DELETE_FAILED_2'))
       const res = await fetch(`/v1/admin/mcp-connections/${encodeURIComponent(id)}`, {
         method: 'DELETE', credentials: 'include',
       })

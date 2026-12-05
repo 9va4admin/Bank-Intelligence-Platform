@@ -201,6 +201,9 @@ function OutwardRow({ item, isDark, selected, onClick }) {
 
 // ─── Main page ──────────────────────────────────────────────────────────────
 
+// This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
+const SAMPLE_ROWS = true
+
 export default function CTSOutwardQueue() {
   const { isDark } = useTheme()
   const { bankId, isSMB } = useBankContext()
@@ -233,21 +236,23 @@ export default function CTSOutwardQueue() {
 
     // Immudb audit trail — fire-and-forget, never blocks the reviewer's decision.
     // POST /v1/cts/outward/queue/decisions -> platform.audit.events -> audit-service -> Immudb.
-    fetch('/v1/cts/outward/queue/decisions', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-Token': sessionStorage.getItem('astra-csrf') || '',
-      },
-      body: JSON.stringify({
-        instrument_id: instrumentId,
-        tab,
-        action,
-        reason,
-        reason_category: action === 'CONFIRMED' ? 'confirm' : 'reject',
-      }),
-    }).catch(err => console.warn(msg('UI_OUTWARDQUEUE_OUTWARD_Q_AUDIT_WRITE_FAILED'), err))
+    if (!SAMPLE_ROWS) {
+      fetch('/v1/cts/outward/queue/decisions', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': sessionStorage.getItem('astra-csrf') || '',
+        },
+        body: JSON.stringify({
+          instrument_id: instrumentId,
+          tab,
+          action,
+          reason,
+          reason_category: action === 'CONFIRMED' ? 'confirm' : 'reject',
+        }),
+      }).catch(err => console.warn(msg('UI_OUTWARDQUEUE_OUTWARD_Q_AUDIT_WRITE_FAILED'), err))
+    }
     setSelected(null)
   }
 
