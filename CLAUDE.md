@@ -264,6 +264,12 @@ Evidence: [docs/evaluation/inward_evaluation.md](docs/evaluation/inward_evaluati
   them. If the lookup fails the session's scope is used (a database blip must not lock every reviewer out). Items already locked by a reviewer
   keep their lock until it expires (10 minutes), but every decision re-checks scope. Still open: real CBS adapters do not map `account_type` (needs each CBS's real
   scheme-code field), and the custody retention default (10 years) is a placeholder to confirm with the bank.
+- **Held outward cheques are released by Human Review (2026-12-05, bank owner).** A held cheque has no instrument record; what is needed to
+  create one is kept encrypted in `cts.outward_held` (`modules/cts/outward_release.py`, migration `20261205_046`). An approval there, with any
+  values the reviewer typed (maker's corrections follow the maker-checker setting), puts it in a lot; one approved after its session cut-off is
+  carried to the next, rings the bell for operations managers and appears in the "outward-carried-forward" report. A duplicate is never released.
+  The mismatch go-ahead alone releases nothing. Cheques held before this have no stored capture and must be rescanned. The sponsor-bank-only app's
+  outward queue shows sample rows only, so it has no correction boxes.
 - **All wording is in the message taxonomy (2026-10-30).** Every piece of text a person reads, in the web app and in Python code, is a message in
   `shared/messages/locales/messages.yaml` (4,100+ keys) and is asked for with `msg('KEY', {vars})` (web) or `get_message("KEY", name=value)` (Python).
   Tools: `apps/web/scripts/i18n/` (`wording.mjs` detector, `convert.mjs` converter, `scan.mjs`) and `scripts/i18n_convert_py.py`; after a conversion run

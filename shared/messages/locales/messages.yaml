@@ -59521,3 +59521,171 @@ UI_USERS_DOMAINS_SEND:
   variables: []
   en: "Send for approval"
   hi: ""
+
+CTS_OUT_RELEASED_TO_LOT:
+  severity: INFO
+  surface: [UI, AUDIT]
+  variables: [lot_id, clearing_date]
+  en: "Approved. The cheque is in lot {lot_id} for presentment on {clearing_date}."
+  hi: ""
+
+CTS_OUT_RELEASED_CARRIED:
+  severity: WARN
+  surface: [UI, AUDIT]
+  variables: [lot_id, clearing_date]
+  en: "Approved after its session closed. Carried forward: lot {lot_id}, to be presented on {clearing_date}."
+  hi: ""
+
+CTS_OUT_CARRY_TITLE:
+  severity: WARN
+  surface: [UI, AUDIT, NOTIFICATION]
+  variables: []
+  en: "Outward cheque carried forward"
+  hi: ""
+
+CTS_OUT_CARRY_BODY:
+  severity: WARN
+  surface: [UI, AUDIT, NOTIFICATION]
+  variables: [instrument_id, lot_id, clearing_date]
+  en: "{instrument_id} was approved after its session closed. It is in lot {lot_id}, to be presented on {clearing_date}."
+  hi: ""
+
+CTS_OUT_RELEASE_DUPLICATE:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "This is a duplicate of a cheque already presented. It cannot be approved; return it."
+  hi: ""
+
+CTS_OUT_RELEASE_NEEDS_MICR:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The MICR line could not be read. Enter the cheque number and the 9-digit sort code, then approve."
+  hi: ""
+
+CTS_OUT_RELEASE_NEEDS_AMOUNT:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Enter the amount in figures, then approve."
+  hi: ""
+
+CTS_OUT_RELEASE_NEEDS_DATE:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Enter the cheque date, then approve."
+  hi: ""
+
+CTS_OUT_RELEASE_POSTDATED:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The cheque is post-dated and cannot be presented yet."
+  hi: ""
+
+CTS_OUT_RELEASE_STALE:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "The cheque is too old to be presented. Return it."
+  hi: ""
+
+CTS_OUT_RELEASE_NEEDS_ACCOUNT:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Enter the account number the cheque is to be credited to, then approve."
+  hi: ""
+
+CTS_OUT_RELEASE_NO_BRANCH:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "This scan has no branch or scanning session, so it cannot be put in a lot. Rescan it."
+  hi: ""
+
+CTS_OUT_RELEASE_KEYS_UNAVAILABLE:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The encryption service is not available, so the held cheque cannot be released now. Try again shortly."
+  hi: ""
+
+UI_RPT_T_OUTWARD_CARRIED_FORWARD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Outward Cheques Carried Forward"
+  hi: ""
+
+UI_RPT_COL_LOT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Lot"
+  hi: ""
+
+UI_RPT_COL_HELD_ON:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Held on"
+  hi: ""
+
+UI_RPT_COL_PRESENTED_ON:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Presented on"
+  hi: ""
+
+UI_RPT_COL_APPROVED_BY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Approved by"
+  hi: ""
+
+UI_OUTREVIEW_CORRECT_TITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Correct what was not read (leave blank to keep what was read)"
+  hi: ""
+
+UI_OUTREVIEW_CORRECT_MICR:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "MICR line (cheque number and sort code)"
+  hi: ""
+
+UI_OUTREVIEW_CORRECT_AMOUNT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Amount in figures"
+  hi: ""
+
+UI_OUTREVIEW_CORRECT_DATE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Cheque date"
+  hi: ""
+
+UI_OUTREVIEW_CORRECT_ACCOUNT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Credit account number"
+  hi: ""
+
+CTS_OUT_GO_AHEAD_AWAITS_REVIEW:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Go-ahead recorded. The cheque is added to a lot only when it is approved in Human Review."
+  hi: ""

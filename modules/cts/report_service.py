@@ -285,6 +285,14 @@ REPORTS: dict[str, Report] = {r.id: r for r in (
                       WHERE k.bank_id = :bank ORDER BY k.instrument_id) c ON c.instrument_id = e.instrument_id
          WHERE e.bank_id = :bank AND e.outcome = 'ACCEPTED' AND e.instrument_id IS NOT NULL AND {_day('e.scanned_at')}
          GROUP BY e.branch_id"""),
+    _report("outward-carried-forward", "OUTWARD_CARRIED_FORWARD", (MANAGER, BRANCH),
+            ("instrument_id:INSTRUMENT", "reason:REASON", "value_band:VALUE_BAND", "held_on:HELD_ON", "lot:LOT",
+             "presented_on:PRESENTED_ON", "approved_by:APPROVED_BY"), f"""
+        SELECT h.pu_id, h.branch_id, NULL::text AS smb_id, h.instrument_id, h.violation AS reason,
+               h.amount_range AS value_band, h.created_at::date::text AS held_on, h.lot_id AS lot,
+               h.clearing_date::text AS presented_on, h.released_by AS approved_by
+          FROM cts.outward_held h
+         WHERE h.bank_id = :bank AND h.carried_forward AND {_day('h.released_at')}"""),
     _report("access-config", "ACCESS_AND_CONFIGURATION_CHANGES", (IT_ADMIN, COMPLIANCE, EXAMINER),
             ("changed_by:USER", "change:CHANGE", "maker:MAKER", "checker:CHECKER"), f"""
         SELECT NULL::text AS pu_id, NULL::text AS branch_id, NULL::text AS smb_id,

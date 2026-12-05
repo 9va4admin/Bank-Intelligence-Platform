@@ -7,7 +7,7 @@ from modules.cts import report_service as rs
 from shared.auth.rbac import BankType, Role, UserContext
 
 ALL_IDS = {"daily-clearing", "iet-compliance", "return-reasons", "review-productivity", "maker-checker", "high-value",
-           "branch-scorecard", "pps-stop", "fraud-alteration", "recon-exceptions", "custody", "access-config", "smb-activity",
+           "branch-scorecard", "pps-stop", "fraud-alteration", "recon-exceptions", "custody", "access-config", "smb-activity", "outward-carried-forward",
            "user-activity"}
 
 
@@ -20,7 +20,7 @@ def _ids(user):
     return {r.id for r in rs.reports_for(user)}
 
 
-def test_there_are_fourteen_reports():
+def test_there_are_fifteen_reports():
     assert set(rs.REPORTS) == ALL_IDS
 
 
@@ -29,7 +29,7 @@ def test_there_are_fourteen_reports():
     (Role.OPS_REVIEWER, {"review-productivity"}),
     (Role.FRAUD_ANALYST, {"fraud-alteration"}),
     (Role.BANK_IT_ADMIN, {"access-config", "user-activity"}),
-    (Role.BRANCH_MANAGER, {"custody", "branch-scorecard"}),
+    (Role.BRANCH_MANAGER, {"custody", "branch-scorecard", "outward-carried-forward"}),
     (Role.ML_ENGINEER, set()),
     (Role.COMPLIANCE_OFFICER, {"iet-compliance", "return-reasons", "high-value", "maker-checker", "access-config"}),
 ])

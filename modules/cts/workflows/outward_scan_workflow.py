@@ -163,6 +163,9 @@ class OutwardScanResult(BaseModel):
     instrument_category: str = "CHEQUE"           # "CHEQUE" | "DEMAND_DRAFT" — from ocr_extract
 
 
+with workflow.unsafe.imports_passed_through():
+    from modules.cts.outward_release import HELD_OUTCOMES as _HELD_OUTCOMES
+
 _HELD = "__HELD__"   # sentinel: instrument held for human repair (see _persist_instrument)
 
 
@@ -205,6 +208,7 @@ class OutwardScanWorkflow:
         )
         self._outward_steps: list[StepResult] = []
         self._extracted: dict = {}
+        self._capture: dict = {}
         _started_at = workflow.now().timestamp()
         wf_id = workflow.info().workflow_id
 
@@ -252,6 +256,15 @@ class OutwardScanWorkflow:
             self._outward_steps.append(StepResult(step_id="branch_monitor", outcome="PASS"))
         except Exception:
             self._outward_steps.append(StepResult(step_id="branch_monitor", outcome="DEGRADED"))
+
+        # A held cheque has no instrument record: keep what Human Review needs to release it.
+        if workflow.patched("outward-held-capture") and result.outcome in _HELD_OUTCOMES:
+            try:
+                await self._record_held(inp, result)
+            except Exception:  # noqa: BLE001 - the hold itself must stand even if this fails
+                log.warning("outward_scan_workflow.held_capture_failed",
+                            instrument_id=inp.instrument_id, bank_id=inp.bank_id)
+                self._outward_steps.append(StepResult(step_id="held_capture", outcome="DEGRADED"))
 
         # Persist InstrumentDigest to cts.agent_decisions (best-effort — non-blocking)
         try:
@@ -343,6 +356,7 @@ class OutwardScanWorkflow:
             account_number=getattr(ocr_result, "account_number", None))
         instrument_category = ocr_result.instrument_category
         scanner_amount_str = ocr_result.amount_figures
+        self._capture = {"micr": micr_line, "amount": scanner_amount_str, "date": getattr(ocr_result, "date", None)}
         # Normalised numeric form ("10,00,000/-" -> "1000000"); None when OCR text is not an amount.
         _amt = parse_amount_figures(scanner_amount_str)
         scanner_amount_norm = str(_amt) if _amt is not None else None
@@ -530,6 +544,7 @@ class OutwardScanWorkflow:
                 updates["payee_mobile"] = rear.mobile_number
             if updates:
                 inp = inp.model_copy(update=updates)
+            self._capture["account"] = inp.payee_account_number
 
         # Step 2.2: Payee account validation — Account Vault first, CBS on miss / for name match
         if inp.payee_account_number:
@@ -889,6 +904,31 @@ class OutwardScanWorkflow:
             violations=None, audit_written=True, pu_id=inp.pu_id,
         )
 
+    async def _record_held(self, inp, result) -> None:
+        from modules.cts.workflows.activities.persist_outward_instrument import (
+            PersistOutwardInstrumentInput, RecordHeldInput, record_outward_held,
+        )
+        seen = getattr(self, "_capture", {})
+        parsed_date = _parse_cheque_date(seen.get("date") or "")
+        parsed_amt = parse_amount_figures(seen.get("amount"))
+        capture = PersistOutwardInstrumentInput(
+            bank_id=inp.bank_id, instrument_id=inp.instrument_id, scan_id=inp.scan_id,
+            bank_ifsc=inp.bank_ifsc, session_id=inp.session_id, branch_id=inp.branch_id, pu_id=inp.pu_id,
+            micr_line=result.micr_line or seen.get("micr") or inp.micr_hardware_raw or "",
+            cheque_number=inp.cheque_number,
+            amount_str=str(parsed_amt) if parsed_amt is not None else None,
+            cheque_date=parsed_date.isoformat() if parsed_date is not None else None,
+            registered_drawee_ifsc=inp.registered_drawee_ifsc,
+            image_front_url=inp.image_front_url, image_rear_url=inp.image_rear_url,
+            image_front_gray_url=inp.image_front_gray_url, front_dpi=inp.front_dpi,
+            payee_account_number=seen.get("account") or inp.payee_account_number,
+        )
+        violation = (result.violations or result.mismatch_fields or [result.outcome])[0]
+        await workflow.execute_activity(
+            record_outward_held, RecordHeldInput(capture=capture, violation=violation),
+            start_to_close_timeout=timedelta(seconds=15), retry_policy=_INFRA_RETRY,
+        )
+
     async def _persist_instrument(self, inp, micr_line, amount_str, date_str):
         """Write the full outward record + lot assignment on ACCEPT. Returns (lot_id, None), or (_HELD, violation)
         when the MICR / amount / date cannot be turned into a presentable instrument (held for human repair).
@@ -1122,6 +1162,7 @@ class OutwardScanWorkflow:
         self._extracted = build_extracted_fields(
             payee=vision_result.payee, amount_figures=vision_result.amount_figures,
             date=vision_result.date, micr_line=inp.micr_hardware_raw)
+        self._capture = {"micr": inp.micr_hardware_raw, "amount": vision_result.amount_figures, "date": vision_result.date}
         if vision_result.outcome == "HUMAN_REVIEW":
             log.info("outward_scan_workflow.cr120.human_review",
                      scan_id=inp.scan_id, bank_id=inp.bank_id,

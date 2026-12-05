@@ -253,7 +253,15 @@ function ReasonPicker({ returnReason, setReturnReason, isDark }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind = 'review' }) {
+const CORRECTION_FIELDS = [
+  ['micr_line', 'UI_OUTREVIEW_CORRECT_MICR', 'text'],
+  ['amount', 'UI_OUTREVIEW_CORRECT_AMOUNT', 'text'],
+  ['cheque_date', 'UI_OUTREVIEW_CORRECT_DATE', 'date'],
+  ['payee_account_number', 'UI_OUTREVIEW_CORRECT_ACCOUNT', 'text'],
+]
+
+export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind = 'review', canCorrect = false }) {
+  const [corrections, setCorrections] = useState({})
   const [tab, setTab] = useState('images')
   const [returnReason, setReturnReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -262,6 +270,7 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
     setTab('images')
     setReturnReason('')
     setSubmitting(false)
+    setCorrections({})
   }, [item?.instrument_id])
 
   const th = {
@@ -306,7 +315,12 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
 
   function handleApprove() {
     setSubmitting(true)
-    onDecision(item.instrument_id, 'APPROVE_TO_VALIDATION', {})
+    if (!canCorrect) {
+      onDecision(item.instrument_id, 'APPROVE_TO_VALIDATION', {})
+      return
+    }
+    const typed = Object.fromEntries(Object.entries(corrections).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+    onDecision(item.instrument_id, 'APPROVE_TO_VALIDATION', {}, Object.keys(typed).length ? typed : null)
   }
 
   const ocrFieldDefs = [
@@ -649,6 +663,22 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
           <span className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>{msg('UI_OUTWARDREVIEWPANEL_READ_ONLY_NO_ACTION_REQUIRED')}</span>
         </div>
       ) : (
+        <>
+        {canCorrect && (
+          <fieldset className={`shrink-0 border-t ${th.border} px-5 py-2 ${th.foot}`}>
+            <legend className={`text-[10px] ${th.lbl}`}>{msg('UI_OUTREVIEW_CORRECT_TITLE')}</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {CORRECTION_FIELDS.map(([key, label, type]) => (
+                <label key={key} className={`flex flex-col text-[10px] ${th.lbl}`}>
+                  {msg(label)}
+                  <input type={type} autoComplete="off" value={corrections[key] ?? ''}
+                    onChange={e => setCorrections(c => ({ ...c, [key]: e.target.value }))}
+                    className={`mt-0.5 rounded px-2 py-1 text-xs font-mono ${th.glass} ${th.val}`} />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         <div className={`shrink-0 border-t ${th.border} px-5 py-3 flex items-center gap-2 ${th.foot} backdrop-blur`}>
           <ReasonPicker returnReason={returnReason} setReturnReason={setReturnReason} isDark={isDark} />
           <button onClick={handleReturn} disabled={!returnReason || submitting}
@@ -658,6 +688,7 @@ export default function OutwardReviewPanel({ item, onDecision, isDark, tabKind =
             className="shrink-0 px-5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/20 text-emerald-400 text-xs font-semibold hover:bg-emerald-500/30 transition-all disabled:opacity-50 whitespace-nowrap"
           >{msg('UI_OUTWARDREVIEWPANEL_APPROVE_VALIDATION_OQ')}</button>
         </div>
+        </>
       )}
     </div>
   )

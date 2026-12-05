@@ -504,7 +504,7 @@ export default function CTSOutwardQueue() {
     ),
   })
 
-  async function decide(instrumentId, action, reason) {
+  async function decide(instrumentId, action, reason, corrections) {
     const filed = filedDecision(action, reason, msg('CTS_WF_REVIEW_CONFIRMED_REASON'))
     // demo mode keeps its history as it was
     const entry = { instrument_id: instrumentId, action: isDemo ? action : filed.action, reason: isDemo ? reason : filed.reason, ts: new Date().toLocaleTimeString() }
@@ -521,7 +521,7 @@ export default function CTSOutwardQueue() {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...csrfHeader() },
-        body: JSON.stringify(filed),
+        body: JSON.stringify(corrections ? { ...filed, corrections } : filed),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -531,7 +531,8 @@ export default function CTSOutwardQueue() {
       } else {
         // an approval can be recorded without the cheque reaching a lot: say so
         const result = await res.json().catch(() => ({}))
-        setDecideError(result.released_to_lot === false ? `${instrumentId}: ${result.message}` : null)
+        // also say which lot an approved held cheque went to, and when it was carried forward
+        setDecideError(result.released_to_lot === false || result.lot_id ? `${instrumentId}: ${result.message}` : null)
       }
     } catch (err) {
       setDecided(d => d.filter(e => e !== entry))
@@ -611,7 +612,7 @@ export default function CTSOutwardQueue() {
         </div>
 
         {/* Decision panel — tabKind drives footer visibility; stp_success shows read-only banner */}
-        <OutwardReviewPanel item={selected} tabKind={tab} onDecision={decide} isDark={isDark} />
+        <OutwardReviewPanel item={selected} tabKind={tab} onDecision={decide} isDark={isDark} canCorrect={!isDemo && tab !== 'stp_success'} />
       </div>
     </AppShell>
   )

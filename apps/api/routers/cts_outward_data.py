@@ -35,10 +35,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict
 from apps.api.schemas.types import IsoTimestamp, OptIsoTimestamp
 
+from modules.cts import outward_release
 from modules.cts.outward_buckets import classify_outward
 from shared.utils.instrument_uuid import to_instrument_uuid
 from modules.cts.outward_scope import checker_allowed, maker_allowed
 from modules.cts.outward_sessions import next_cutoff, seconds_to_cutoff
+from shared.crypto.factory import get_cipher
+from shared.crypto.providers import KeyServiceUnavailable
 from shared.messages import get_message
 from shared.auth.rbac import UserContext
 
@@ -147,6 +150,7 @@ class OutwardReviewDecisionRequest(BaseModel):
     action: Literal["CONFIRMED", "REJECTED"]
     reason: str
     reason_category: str = "manual"
+    corrections: Optional[outward_release.Corrections] = None   # held cheques: values the reviewer typed in
 
 
 class OutwardReviewDecisionResponse(BaseModel):
@@ -156,6 +160,9 @@ class OutwardReviewDecisionResponse(BaseModel):
     workflow_signal_sent: bool
     message: str
     released_to_lot: Optional[bool] = None   # approvals only: False = recorded, but the cheque is not in a lot
+    lot_id: Optional[str] = None
+    clearing_date: OptIsoTimestamp = None
+    carried_forward: bool = False            # approved after its session cut-off: presented in a later one
 
 
 class OutwardValidationItem(BaseModel):
@@ -941,14 +948,115 @@ async def _release_claim(request: Request, ctx: UserContext, instrument_id: str)
         log.warning("cts.outward_alloc.release_failed", instrument_id=instrument_id, error=str(exc))
 
 
-async def _file_outward_decision(request: Request, ctx: UserContext, instrument_id: str, action: str, reason: str) -> tuple[bool, Optional[bool]]:
-    """Make a decision final: signal the workflow, set the instrument status, close the review item.
-    Returns (signalled, released): released is None unless this is an approval with a database to check, and False when
-    there is no instrument record to release (a held cheque has none, so it is in no lot)."""
+async def _release_keys() -> tuple:
+    """(cipher, pepper) for a held cheque's encrypted capture."""
+    from shared.config.config_service import config_service
+    try:
+        return await get_cipher(config_service), await config_service.get_secret("pii_hash_pepper")
+    except Exception as exc:  # noqa: BLE001
+        raise KeyServiceUnavailable(type(exc).__name__) from exc
+
+
+async def _held_for(conn, bank_id: str, instrument_id: str):
+    """(held cheque, cipher, pepper), or None when nothing is held for this instrument."""
+    if not await conn.fetchrow(outward_release.SQL_IS_HELD, bank_id, instrument_id):
+        return None
+    cipher, pepper = await _release_keys()
+    return await outward_release.load_held(conn, bank_id, instrument_id, cipher), cipher, pepper
+
+
+async def _check_before_deciding(db, bank_id: str, instrument_id: str, body: OutwardReviewDecisionRequest, cfg: dict):
+    """An approval of a held cheque must be presentable before it is recorded, so the reviewer can still correct it."""
+    if db is None or body.action != "CONFIRMED":
+        return None
+    try:
+        async with db.acquire() as conn:
+            found = await _held_for(conn, bank_id, instrument_id)
+            if found is None:
+                return None
+            held, cipher, _ = found
+            corrections = body.corrections or outward_release.Corrections()
+            plan = outward_release.plan_release(held, corrections, cfg, time.time())
+            if await outward_release.already_presented(conn, plan):
+                raise outward_release.ReleaseRefused("CTS_OUT_RELEASE_DUPLICATE")
+    except outward_release.ReleaseRefused as exc:
+        code = status.HTTP_409_CONFLICT if exc.code == "CTS_OUT_RELEASE_DUPLICATE" else status.HTTP_422_UNPROCESSABLE_ENTITY
+        raise HTTPException(status_code=code, detail=str(exc)) from exc
+    except KeyServiceUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=get_message("CTS_OUT_RELEASE_KEYS_UNAVAILABLE")) from exc
+    return held, cipher
+
+
+async def _release_held(db, ctx, instrument_id: str, corrections, cfg: dict) -> Optional[dict]:
+    """Put an approved held cheque into a lot. None = nothing is held for it; {"refused": why} = it stays held."""
+    try:
+        async with db.acquire() as conn:
+            found = await _held_for(conn, ctx.bank_id, instrument_id)
+            if found is None:
+                return None
+            held, _, pepper = found
+            plan = outward_release.plan_release(held, corrections or outward_release.Corrections(), cfg, time.time())
+            if await outward_release.already_presented(conn, plan):
+                raise outward_release.ReleaseRefused("CTS_OUT_RELEASE_DUPLICATE")
+            lot_id = await outward_release.release(conn, plan, pepper, ctx.user_id)
+    except outward_release.ReleaseRefused as exc:
+        log.warning("cts.outward_release.refused", instrument_id=instrument_id, reason=exc.code)
+        return {"refused": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - type only: the message could carry values
+        log.error("cts.outward_release.failed", instrument_id=instrument_id, error=type(exc).__name__)
+        return {"refused": get_message("CTS_OUT_APPROVED_NOT_IN_LOT")}
+    done = {"lot_id": lot_id, "clearing_date": plan.clearing_date.isoformat(), "carried_forward": plan.carried_forward}
+    log.info("cts.outward_release.released", instrument_id=instrument_id, bank_id=ctx.bank_id, **done)
+    if plan.carried_forward:
+        await _notify_carried_forward(db, ctx, instrument_id, done)
+    return done
+
+
+async def _notify_carried_forward(db, ctx, instrument_id: str, done: dict) -> None:
+    """The bell for the operations managers and whoever approved it."""
+    from shared.alerting.bell import resolve_bell_users
+    from shared.alerting.inbox import InboxStore
+    try:
+        users = set(await resolve_bell_users(db, ctx.bank_id, roles=["ops_manager"], limit=50))
+        if ctx.user_id != "SYSTEM":
+            users.add(ctx.user_id)
+        store = InboxStore(db)
+        for user_id in sorted(users):
+            await store.add(bank_id=ctx.bank_id, user_id=user_id, severity="P2",
+                            title=get_message("CTS_OUT_CARRY_TITLE"),
+                            body=get_message("CTS_OUT_CARRY_BODY", instrument_id=instrument_id, lot_id=done["lot_id"],
+                                             clearing_date=done["clearing_date"]))
+    except Exception as exc:  # noqa: BLE001 - the release stands; the report still lists it
+        log.warning("cts.outward_release.notify_failed", instrument_id=instrument_id, error=type(exc).__name__)
+
+
+def _decision_reply(instrument_id: str, action: str, signal_sent: bool, released: Optional[bool],
+                    outcome: Optional[dict], otherwise: str) -> OutwardReviewDecisionResponse:
+    outcome = outcome or {}
+    if outcome.get("lot_id"):
+        key = "CTS_OUT_RELEASED_CARRIED" if outcome["carried_forward"] else "CTS_OUT_RELEASED_TO_LOT"
+        message = get_message(key, lot_id=outcome["lot_id"], clearing_date=outcome["clearing_date"])
+    elif released is False:
+        message = outcome.get("refused") or get_message("CTS_OUT_APPROVED_NOT_IN_LOT")
+    else:
+        message = otherwise
+    return OutwardReviewDecisionResponse(
+        instrument_id=instrument_id, action=action, workflow_signal_sent=signal_sent, released_to_lot=released,
+        message=message, lot_id=outcome.get("lot_id"), clearing_date=outcome.get("clearing_date"),
+        carried_forward=bool(outcome.get("carried_forward")))
+
+
+async def _file_outward_decision(request: Request, ctx: UserContext, instrument_id: str, action: str, reason: str,
+                                 corrections=None) -> tuple:
+    """Make a decision final: signal the workflow, set the instrument status, release a held cheque, close the review item.
+    Returns (signalled, released, release outcome): released is None unless this is an approval with a database to check,
+    and False when the cheque is in no lot."""
     bank_id = ctx.bank_id
     temporal = getattr(request.app.state, "temporal_client", None)
     signal_sent = False
     released: Optional[bool] = None
+    outcome: Optional[dict] = None
     if temporal is not None:
         try:
             wf = temporal.get_workflow_handle(f"cts-{bank_id}-{instrument_id}")
@@ -971,6 +1079,16 @@ async def _file_outward_decision(request: Request, ctx: UserContext, instrument_
         except Exception as exc:
             released = False if action == "CONFIRMED" else None
             log.warning("cts.outward_review.db_update_failed", instrument_id=instrument_id, error=str(exc))
+        if action == "CONFIRMED":
+            outcome = await _release_held(db, ctx, instrument_id, corrections, await _cts_config(request, bank_id))
+            if outcome is not None:
+                released = bool(outcome.get("lot_id"))
+        else:
+            try:
+                async with db.acquire() as conn:
+                    await outward_release.mark_returned(conn, bank_id, instrument_id, ctx.user_id)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("cts.outward_release.return_not_marked", instrument_id=instrument_id, error=type(exc).__name__)
         try:
             from modules.cts.review_queue import decide_by_instrument
             async with db.acquire() as conn:
@@ -978,7 +1096,7 @@ async def _file_outward_decision(request: Request, ctx: UserContext, instrument_
                                            decision=action, reviewer_id=ctx.user_id, notes=reason or "")
         except Exception as exc:  # noqa: BLE001
             log.warning("cts.review_queue.decision_record_failed", instrument_id=instrument_id, error=str(exc))
-    return signal_sent, released
+    return signal_sent, released, outcome
 
 
 @router_v1.post(
@@ -1001,12 +1119,16 @@ async def decide_outward_review(
     db = getattr(request.app.state, "db_pool_cts", None)
     cfg = await _cts_config(request, bank_id)
     await _take_or_check_claim(request, ctx, instrument_id, cfg)
+    checked = await _check_before_deciding(db, bank_id, instrument_id, body, cfg)
     if db is not None and cfg.get("maker_checker_enabled"):
         async with db.acquire() as conn:
             result = await conn.execute(SQL_STAGE_INSERT, bank_id, instrument_id, ctx.user_id, body.action, body.reason or "")
         if not str(result).endswith(" 1"):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                                 detail=get_message("CTS_OUT_ALREADY_STAGED"))
+        if checked and body.corrections:
+            async with db.acquire() as conn:
+                await outward_release.save_corrections(conn, checked[0], body.corrections, checked[1])
         await _release_claim(request, ctx, instrument_id)        # free for a checker (never the maker)
         log.info("cts.outward_review.maker_decided", instrument_id=instrument_id, action=body.action, bank_id=bank_id)
         return OutwardReviewDecisionResponse(
@@ -1019,17 +1141,12 @@ async def decide_outward_review(
             recorded = await conn.execute(SQL_STAGE_DECIDED, bank_id, instrument_id, ctx.user_id, body.action, body.reason or "")
         if str(recorded).endswith(" 0"):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=get_message("CTS_OUT_ALREADY_DECIDED"))
-    signal_sent, released = await _file_outward_decision(request, ctx, instrument_id, body.action, body.reason)
+    signal_sent, released, outcome = await _file_outward_decision(
+        request, ctx, instrument_id, body.action, body.reason, body.corrections)
     await _release_claim(request, ctx, instrument_id)
     log.info("cts.outward_review.decided", instrument_id=instrument_id, action=body.action, bank_id=bank_id)
-    return OutwardReviewDecisionResponse(
-        instrument_id=instrument_id,
-        action=body.action,
-        workflow_signal_sent=signal_sent,
-        released_to_lot=released,
-        message=get_message("CTS_OUT_APPROVED_NOT_IN_LOT") if released is False else get_message(
-            "API_DECISION_RECORDED_WORKFLOW_SIGNAL", action=body.action, value='sent' if signal_sent else 'queued (Temporal unavailable)'),
-    )
+    return _decision_reply(instrument_id, body.action, signal_sent, released, outcome, get_message(
+        "API_DECISION_RECORDED_WORKFLOW_SIGNAL", action=body.action, value='sent' if signal_sent else 'queued (Temporal unavailable)'))
 
 
 @router_v1.post(
@@ -1063,7 +1180,9 @@ async def validate_outward_review(
     if staged["maker_id"] == ctx.user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail=get_message("CTS_OUT_MAKER_CANNOT_CHECK"))
-    await _take_or_check_claim(request, ctx, instrument_id, await _cts_config(request, bank_id), phase="checker")
+    cfg = await _cts_config(request, bank_id)
+    await _take_or_check_claim(request, ctx, instrument_id, cfg, phase="checker")
+    await _check_before_deciding(db, bank_id, instrument_id, body, cfg)
 
     # Claim the decision first (only one checker, or the timeout, can move it from MAKER_DECIDED to FINAL), then file it.
     try:
@@ -1074,14 +1193,13 @@ async def validate_outward_review(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=get_message("CTS_OUT_OTHER_CHECKER")) from exc
     if not str(claimed).endswith(" 1"):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=get_message("CTS_OUT_NOT_WAITING_CHECKER"))
-    signal_sent, released = await _file_outward_decision(request, ctx, instrument_id, body.action, body.reason.strip())
+    signal_sent, released, outcome = await _file_outward_decision(
+        request, ctx, instrument_id, body.action, body.reason.strip(), body.corrections)
     await _release_claim(request, ctx, instrument_id)
     log.info("cts.outward_review.validated", instrument_id=instrument_id, bank_id=bank_id, checker_id=ctx.user_id,
              maker_id=staged["maker_id"], overrode=body.action != staged["maker_decision"])
-    return OutwardReviewDecisionResponse(
-        instrument_id=instrument_id, action=body.action, workflow_signal_sent=signal_sent, released_to_lot=released,
-        message=get_message("CTS_OUT_APPROVED_NOT_IN_LOT") if released is False else get_message(
-            "API_DECISION_FILED_BY_THE_CHECKER", action=body.action))
+    return _decision_reply(instrument_id, body.action, signal_sent, released, outcome,
+                           get_message("API_DECISION_FILED_BY_THE_CHECKER", action=body.action))
 
 
 async def _file_overdue_maker_decisions(request: Request, ctx: UserContext, db, rows: list, cfg: dict) -> list:

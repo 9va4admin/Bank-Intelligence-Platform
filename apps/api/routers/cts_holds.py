@@ -152,10 +152,10 @@ class MismatchResolveResponse(BaseModel):
 
 
 def mismatch_release_note(action: str) -> tuple:
-    """A go-ahead is recorded, but nothing adds the held cheque to a lot yet; say so instead of implying it will go."""
+    """A go-ahead alone does not put the cheque in a lot: Human Review releases it, so say so."""
     if action != "GO_AHEAD":
         return None, None
-    return False, get_message("CTS_OUT_APPROVED_NOT_IN_LOT")
+    return False, get_message("CTS_OUT_GO_AHEAD_AWAITS_REVIEW")
 
 
 # ---------------------------------------------------------------------------

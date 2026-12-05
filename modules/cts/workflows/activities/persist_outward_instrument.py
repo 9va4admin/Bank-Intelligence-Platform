@@ -187,6 +187,35 @@ async def persist_outward_instrument_or_hold(conn, inp, pepper, today=None):
     return await persist_outward_instrument_row(conn, inp, pepper, today)
 
 
+class RecordHeldInput(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    capture: PersistOutwardInstrumentInput
+    violation: str
+
+
+@activity.defn(name="record_outward_held")
+async def record_outward_held(inp: RecordHeldInput) -> None:
+    """Keep (encrypted) what Human Review needs to release a held cheque. Raises on failure so Temporal retries."""
+    if isinstance(inp, dict):
+        inp = RecordHeldInput(**inp)
+    with tracer.start_as_current_span("activity.record_outward_held") as span:
+        span.set_attribute("bank_id", inp.capture.bank_id)
+        from modules.cts.outward_release import store_held
+        from shared.config.config_service import config_service
+        from shared.crypto.factory import get_cipher
+        if not config_service._ready:
+            await config_service.initialise()
+        cipher = await get_cipher(config_service)
+        import asyncpg
+        from shared.db.codecs import register_lenient_codecs
+        conn = await asyncpg.connect(await config_service.get_secret("db.cts.dsn"))
+        try:
+            await register_lenient_codecs(conn)
+            await store_held(conn, inp.capture, inp.violation, cipher)
+        finally:
+            await conn.close()
+
+
 @activity.defn(name="persist_outward_instrument")
 async def persist_outward_instrument(inp: PersistOutwardInstrumentInput) -> PersistOutwardInstrumentResult:
     if isinstance(inp, dict):

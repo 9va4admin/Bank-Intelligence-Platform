@@ -926,7 +926,7 @@ export default function CTSValidationQueue({ mode = 'outward' }) {
       const result = await postOutwardValidation(instrumentId, action, reason)
       removeRow(instrumentId)
       // an approval can be recorded without the cheque reaching a lot: say so
-      if (result.released_to_lot === false) setActionError(`${instrumentId}: ${result.message}`)
+      if (result.released_to_lot === false || result.lot_id) setActionError(`${instrumentId}: ${result.message}`)
     } catch (e) {
       setActionError(`${instrumentId}: ${e.message}`)
     } finally {
