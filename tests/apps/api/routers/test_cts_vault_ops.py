@@ -15,6 +15,8 @@ from __future__ import annotations
 from typing import Optional
 from unittest.mock import AsyncMock, MagicMock
 
+from datetime import datetime, timezone
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -126,6 +128,22 @@ class TestVaultSyncStatusNew:
         assert resp.status_code == 200
         body = resp.json()
         assert body["history"] == []
+
+
+    def test_loaded_data_does_not_invent_runs_or_a_schedule(self):
+        """No sync runs are recorded anywhere, so none may be reported."""
+        loaded = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        mock_pool = MagicMock()
+        mock_pool.fetchval = AsyncMock(side_effect=[12, 3, loaded, loaded])
+        app = _make_app()
+        app.state.db_pool_cts = mock_pool
+        with TestClient(app) as c:
+            body = c.get("/v1/cts/vault/sync-status").json()
+        assert body["history"] == []
+        status = body["status"]
+        assert (status["pps_records_loaded"], status["stop_cheque_records_loaded"]) == (12, 3)
+        assert (status["status"], status["triggered_by"], status["next_scheduled"], status["cbs_connector"]) == (
+            "UNKNOWN", "—", None, "—")
 
 
 # ── 4. GET /vault/health ──────────────────────────────────────────────────────

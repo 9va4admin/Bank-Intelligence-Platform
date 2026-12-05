@@ -19,14 +19,6 @@ const MOCK_SYNC_STATUS = {
   mcp_tool: 'get_pps_data',
 }
 
-const MOCK_SYNC_HISTORY = [
-  { run_at: '2026-06-25T07:00:14Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18240, stop: 412, duration: 43 },
-  { run_at: '2026-06-24T07:00:09Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18198, stop: 408, duration: 41 },
-  { run_at: '2026-06-23T14:22:31Z', triggered_by: 'MANUAL',    status: 'SUCCESS', pps: 18190, stop: 408, duration: 39 },
-  { run_at: '2026-06-23T07:00:11Z', triggered_by: 'SCHEDULED', status: 'PARTIAL', pps: 18100, stop: 400, duration: 67 },
-  { run_at: '2026-06-22T07:00:08Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18050, stop: 396, duration: 40 },
-]
-
 const MOCK_PPS = [
   { account_display: '****4521', cheque_series_from: '000001', cheque_series_to: '000050', amount: '₹[1L-5L]', payee_display: 'R***', valid_from: '2026-06-01', valid_to: '2026-12-31', status: 'ACTIVE' },
   { account_display: '****7890', cheque_series_from: '000100', cheque_series_to: '000150', amount: '₹[5L-10L]', payee_display: 'S***', valid_from: '2026-05-15', valid_to: '2026-08-31', status: 'ACTIVE' },
@@ -304,33 +296,7 @@ export default function CTSVaultSync() {
             <div className={`px-4 py-3 border-b ${th.divider}`}>
               <span className={`text-xs font-semibold ${th.heading}`}>{msg('UI_VAULTSYNC_SYNC_RUN_HISTORY_2')}</span>
             </div>
-            <table className="w-full">
-              <thead>
-                <tr className={`text-[10px] uppercase tracking-wider ${th.muted} ${isDark ? 'bg-white/3' : 'bg-slate-50'}`}>
-                  {[msg('UI_VAULTSYNC_RUN_AT_2'), msg('UI_VAULTSYNC_TRIGGERED_BY_2'), msg('UI_COMMON_STATUS_2'), msg('UI_VAULTSYNC_PPS_RECORDS_2'), msg('UI_VAULTSYNC_STOP_RECORDS_2'), msg('UI_VAULTSTATUS_DURATION_2')].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {MOCK_SYNC_HISTORY.map((r, i) => (
-                  <tr key={i} className={`text-xs border-t transition-colors ${th.row}`}>
-                    <td className={`px-4 py-2.5 ${th.heading}`}>{fmtDate(r.run_at)}</td>
-                    <td className={`px-4 py-2.5 ${th.body}`}>
-                      <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-medium ${
-                        r.triggered_by === 'MANUAL'
-                          ? (isDark ? 'bg-violet-900/40 text-violet-300' : 'bg-violet-50 text-violet-700')
-                          : (isDark ? 'bg-white/8 text-slate-400' : 'bg-slate-100 text-slate-500')
-                      }`}>{r.triggered_by}</span>
-                    </td>
-                    <td className="px-4 py-2.5"><StatusPill status={r.status} /></td>
-                    <td className={`px-4 py-2.5 tabular-nums ${th.body}`}>{r.pps.toLocaleString('en-IN')}</td>
-                    <td className={`px-4 py-2.5 tabular-nums ${th.body}`}>{r.stop.toLocaleString('en-IN')}</td>
-                    <td className={`px-4 py-2.5 ${th.muted}`}>{msg('UI_VAULTSYNC_S_2', { duration: r.duration })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className={`px-4 py-3 text-xs ${th.muted}`}>{msg('UI_VAULTSYNC_NO_RUN_HISTORY')}</div>
           </div>
         )}
       </div>

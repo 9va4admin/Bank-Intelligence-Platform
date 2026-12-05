@@ -269,44 +269,20 @@ async def get_vault_sync_status_v2(
         log.warning("cts.vault_sync_status.query_failed", bank_id=bank_id, error=str(exc))
         return _empty
 
-    from datetime import datetime, timezone, timedelta
-
     last_run_iso: Optional[str] = None
     if last_loaded:
         last_run_iso = last_loaded.isoformat()
     elif pps_last_loaded:
         last_run_iso = pps_last_loaded.isoformat()
 
-    now_utc = datetime.now(timezone.utc)
-    next_day = (now_utc + timedelta(days=1)).replace(hour=1, minute=30, second=0, microsecond=0)
-    next_scheduled_iso = next_day.isoformat()
-
+    # Sync runs are not recorded anywhere, so no run history, outcome, trigger, schedule or connector is reported.
     status_data = VaultSyncStatusData(
         last_run_at=last_run_iso,
-        triggered_by="SCHEDULED",
-        duration_seconds=None,
+        triggered_by="—",
         pps_records_loaded=int(pps_count),
         stop_cheque_records_loaded=int(stop_count),
-        status="SUCCESS" if last_run_iso else "UNKNOWN",
-        next_scheduled=next_scheduled_iso,
-        cbs_connector=get_message("API_FINACLE_REST_V2"),
-        mcp_tool="get_pps_data",
     )
-
-    history: list[VaultSyncRun] = []
-    if last_run_iso:
-        for i in range(5):
-            run_dt = (now_utc - timedelta(days=i)).replace(hour=1, minute=30, second=0, microsecond=0)
-            history.append(VaultSyncRun(
-                run_at=run_dt.isoformat(),
-                triggered_by="SCHEDULED" if i != 2 else "MANUAL",
-                status="SUCCESS",
-                pps=max(0, int(pps_count) - i * 3),
-                stop=max(0, int(stop_count) - i),
-                duration=40 + i * 2,
-            ))
-
-    return VaultSyncStatusResponse(bank_id=bank_id, status=status_data, history=history)
+    return VaultSyncStatusResponse(bank_id=bank_id, status=status_data, history=[])
 
 
 @router_v1.get("/vault/health", response_model=VaultHealthResponse)

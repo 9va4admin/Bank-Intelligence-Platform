@@ -62,11 +62,12 @@ describe('CTSVaultSync', () => {
     expect(screen.getByText('Reason')).toBeInTheDocument()
   })
 
-  it('switches to Sync History tab', () => {
+  it('says no sync run history is kept', () => {
     renderPage()
     fireEvent.click(screen.getByText('Sync History'))
     expect(screen.getByText('Sync Run History')).toBeInTheDocument()
-    expect(screen.getByText('Triggered By')).toBeInTheDocument()
+    expect(screen.getByText(/No record of vault sync runs is kept yet/)).toBeInTheDocument()
+    expect(screen.queryByText('MANUAL')).not.toBeInTheDocument()
   })
 
   it('shows mock PPS data rows', () => {
@@ -85,13 +86,5 @@ describe('CTSVaultSync', () => {
   it('shows CBS connector info', () => {
     renderPage()
     expect(screen.getByText(/Finacle REST/)).toBeInTheDocument()
-  })
-
-  it('shows SCHEDULED and MANUAL trigger types in history', () => {
-    renderPage()
-    fireEvent.click(screen.getByText('Sync History'))
-    const scheduledItems = screen.getAllByText('SCHEDULED')
-    expect(scheduledItems.length).toBeGreaterThan(0)
-    expect(screen.getByText('MANUAL')).toBeInTheDocument()
   })
 })

@@ -36,9 +36,10 @@ describe('CTSVaultStatus', () => {
     const cells = screen.getAllByText(/HUMAN_REVIEW/)
     expect(cells.length).toBeGreaterThanOrEqual(3)
   })
-  it('shows VaultSyncWorkflow log', () => {
-    renderPage()
-    expect(screen.getByText('VaultSyncWorkflow Log')).toBeInTheDocument()
+  it('shows no made-up sync runs or hit rates', () => {
+    const { container } = renderPage()
+    expect(screen.getByText(/No record of vault sync runs is kept yet/)).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/VaultSyncWorkflow Completed|99\.2%|98\.7%|4m 12s|Hit Rate Trend|Signature Hit Rate/i)
   })
   it('never shows AUTO_RETURN as miss action', () => {
     renderPage()

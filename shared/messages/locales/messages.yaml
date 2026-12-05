@@ -21446,6 +21446,13 @@ UI_VAULTSTATUS_DAILY_AT_06_00_AM:
   en: "Daily at 06:00 AM IST"
   hi: ""
 
+UI_VAULTSYNC_NO_RUN_HISTORY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "No record of vault sync runs is kept yet, so no run history or hit rates are shown."
+  hi: ""
+
 UI_VAULTSTATUS_LAST_RUN:
   severity: INFO
   surface: [UI]

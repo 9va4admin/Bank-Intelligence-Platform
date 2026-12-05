@@ -22,13 +22,10 @@ const MOCK_SYNC_STATUS = {
   mcp_tool: 'get_pps_data',
 }
 
-const MOCK_SYNC_HISTORY = [
-  { run_at: '2026-06-25T07:00:14Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18240, stop: 412, duration: 43 },
-  { run_at: '2026-06-24T07:00:09Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18198, stop: 408, duration: 41 },
-  { run_at: '2026-06-23T14:22:31Z', triggered_by: 'MANUAL',    status: 'SUCCESS', pps: 18190, stop: 408, duration: 39 },
-  { run_at: '2026-06-23T07:00:11Z', triggered_by: 'SCHEDULED', status: 'PARTIAL', pps: 18100, stop: 400, duration: 67 },
-  { run_at: '2026-06-22T07:00:08Z', triggered_by: 'SCHEDULED', status: 'SUCCESS', pps: 18050, stop: 396, duration: 40 },
-]
+const NO_SYNC_STATUS = {
+  last_run_at: null, triggered_by: '—', next_scheduled: null, cbs_connector: '—',
+  pps_records_loaded: 0, stop_cheque_records_loaded: 0,
+}
 
 const MOCK_PPS = [
   { account_display: '****4521', cheque_series_from: '000001', cheque_series_to: '000050', amount: '₹[1L-5L]', payee_display: 'R***', valid_from: '2026-06-01', valid_to: '2026-12-31', status: 'ACTIVE' },
@@ -48,6 +45,7 @@ const MOCK_STOP = [
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function fmtDate(iso) {
+  if (!iso) return '—'
   return new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
@@ -90,7 +88,7 @@ export default function CTSVaultSync() {
   const [stopSearch, setStopSearch] = useState('')
 
   const { ppsEntries: livePPS, stopCheques: liveStop } = useVaultPPS({ pollEnabled: !isDemo })
-  const { syncStatus: liveSyncStatus, syncHistory: liveSyncHistory } = useVaultSyncStatus({ pollEnabled: !isDemo })
+  const { syncStatus: liveSyncStatus } = useVaultSyncStatus({ pollEnabled: !isDemo })
 
   const th = {
     page:    isDark ? '' : 'bg-slate-50',
@@ -134,8 +132,7 @@ export default function CTSVaultSync() {
   const ppsSource   = useDemoData(MOCK_PPS)
   const stopSource  = useDemoData(MOCK_STOP)
   // Demo invariant: use live data when available in non-demo mode
-  const syncStatus  = isDemo || !liveSyncStatus ? MOCK_SYNC_STATUS : liveSyncStatus
-  const syncHistory = isDemo || !liveSyncHistory || liveSyncHistory.length === 0 ? MOCK_SYNC_HISTORY : liveSyncHistory
+  const syncStatus  = isDemo ? MOCK_SYNC_STATUS : (liveSyncStatus ?? NO_SYNC_STATUS)
 
   // Demo invariant: use live data when available in non-demo mode
   const activePPS  = useMemo(() => {
@@ -231,7 +228,7 @@ export default function CTSVaultSync() {
             { label: msg('UI_COMMON_LAST_SYNC'), value: fmtDate(syncStatus.last_run_at), sub: syncStatus.triggered_by },
             { label: msg('UI_VAULTSYNC_PPS_RECORDS'), value: syncStatus.pps_records_loaded.toLocaleString('en-IN'), sub: msg('UI_VAULTSYNC_ACTIVE_ENTRIES') },
             { label: msg('UI_VAULTSYNC_STOP_CHEQUES'), value: syncStatus.stop_cheque_records_loaded.toLocaleString('en-IN'), sub: msg('UI_VAULTSYNC_ACTIVE_HOLDS') },
-            { label: msg('UI_VAULTSYNC_NEXT_SCHEDULED'), value: fmtDate(syncStatus.next_scheduled), sub: msg('UI_VAULTSYNC_DAILY_AT_07_00_AM') },
+            { label: msg('UI_VAULTSYNC_NEXT_SCHEDULED'), value: fmtDate(syncStatus.next_scheduled), sub: syncStatus.next_scheduled ? msg('UI_VAULTSYNC_DAILY_AT_07_00_AM') : '' },
           ].map(({ label, value, sub }) => (
             <div key={label} className={`rounded-xl border p-4 ${th.card}`}>
               <div className={`text-[10px] font-semibold uppercase tracking-widest mb-1 ${th.muted}`}>{label}</div>
@@ -346,33 +343,7 @@ export default function CTSVaultSync() {
             <div className={`px-4 py-3 border-b ${th.divider}`}>
               <span className={`text-xs font-semibold ${th.heading}`}>{msg('UI_VAULTSYNC_SYNC_RUN_HISTORY')}</span>
             </div>
-            <table className="w-full">
-              <thead>
-                <tr className={`text-[10px] uppercase tracking-wider ${th.muted} ${isDark ? 'bg-white/3' : 'bg-slate-50'}`}>
-                  {[msg('UI_VAULTSYNC_RUN_AT'), msg('UI_VAULTSYNC_TRIGGERED_BY'), msg('UI_COMMON_STATUS'), msg('UI_VAULTSYNC_PPS_RECORDS'), msg('UI_VAULTSYNC_STOP_RECORDS'), msg('UI_VAULTSTATUS_DURATION')].map((h) => (
-                    <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {syncHistory.map((r, i) => (
-                  <tr key={i} className={`text-xs border-t transition-colors ${th.row}`}>
-                    <td className={`px-4 py-2.5 ${th.heading}`}>{fmtDate(r.run_at)}</td>
-                    <td className={`px-4 py-2.5 ${th.body}`}>
-                      <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-medium ${
-                        r.triggered_by === 'MANUAL'
-                          ? (isDark ? 'bg-violet-900/40 text-violet-300' : 'bg-violet-50 text-violet-700')
-                          : (isDark ? 'bg-white/8 text-slate-400' : 'bg-slate-100 text-slate-500')
-                      }`}>{r.triggered_by}</span>
-                    </td>
-                    <td className="px-4 py-2.5"><StatusPill status={r.status} isDark={isDark} /></td>
-                    <td className={`px-4 py-2.5 tabular-nums ${th.body}`}>{r.pps.toLocaleString('en-IN')}</td>
-                    <td className={`px-4 py-2.5 tabular-nums ${th.body}`}>{r.stop.toLocaleString('en-IN')}</td>
-                    <td className={`px-4 py-2.5 ${th.muted}`}>{msg('UI_VAULTSYNC_S', { duration: r.duration })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className={`px-4 py-3 text-xs ${th.muted}`}>{msg('UI_VAULTSYNC_NO_RUN_HISTORY')}</div>
           </div>
         )}
       </div>
