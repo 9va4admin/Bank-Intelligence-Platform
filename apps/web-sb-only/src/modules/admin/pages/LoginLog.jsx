@@ -18,7 +18,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-8a7c',
     failure_reason: null,
     occurred_at: '2026-06-29T09:14:22Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-002',
@@ -33,7 +32,6 @@ const MOCK_EVENTS = [
     session_id: null,
     failure_reason: 'INVALID_PASSWORD',
     occurred_at: '2026-06-29T09:08:55Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-003',
@@ -48,7 +46,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-3b2a',
     failure_reason: null,
     occurred_at: '2026-06-29T08:55:10Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-004',
@@ -63,7 +60,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-7c6b',
     failure_reason: null,
     occurred_at: '2026-06-28T18:02:41Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-005',
@@ -78,7 +74,6 @@ const MOCK_EVENTS = [
     session_id: null,
     failure_reason: 'INVALID_TOTP_CODE',
     occurred_at: '2026-06-28T17:44:19Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-006',
@@ -93,7 +88,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-9d4e',
     failure_reason: null,
     occurred_at: '2026-06-28T16:30:07Z',
-    immudb_verified: false,
   },
   {
     event_id: 'evt-007',
@@ -108,7 +102,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-1f9a',
     failure_reason: null,
     occurred_at: '2026-06-28T15:00:00Z',
-    immudb_verified: true,
   },
   {
     event_id: 'evt-008',
@@ -123,7 +116,6 @@ const MOCK_EVENTS = [
     session_id: 'sess-3b2a',
     failure_reason: null,
     occurred_at: '2026-06-28T14:20:33Z',
-    immudb_verified: true,
   },
 ]
 
@@ -192,7 +184,6 @@ export default function LoginLog() {
     total: scopedEvents.length,
     success: scopedEvents.filter(e => e.event_type === 'LOGIN_SUCCESS').length,
     failed: scopedEvents.filter(e => ['LOGIN_FAILED', 'TOTP_FAILED'].includes(e.event_type)).length,
-    unverified: scopedEvents.filter(e => !e.immudb_verified).length,
   }
 
   return (
@@ -215,12 +206,11 @@ export default function LoginLog() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-3 mb-5">
+        <div className="grid grid-cols-3 gap-3 mb-5">
           {[
             { label: msg('UI_LOGINLOG_TOTAL_EVENTS_2'), value: stats.total },
             { label: msg('UI_LOGINLOG_SUCCESSFUL_LOGINS_2'), value: stats.success },
             { label: msg('UI_LOGINLOG_FAILED_ATTEMPTS_2'), value: stats.failed },
-            { label: msg('UI_LOGINLOG_PENDING_IMMUDB_VERIFY_2'), value: stats.unverified },
           ].map(({ label, value }) => (
             <div key={label} className={`rounded-xl border px-4 py-3 ${th.card}`}>
               <div className={`text-[11px] ${th.muted}`}>{label}</div>
@@ -269,7 +259,7 @@ export default function LoginLog() {
           <table className="w-full text-xs">
             <thead>
               <tr className={`border-b ${th.divider}`}>
-                {[msg('UI_COMMON_TIME_2'), msg('UI_COMMON_USER'), isSB && msg('UI_COMMON_BANK_2'), msg('UI_LOGINLOG_EVENT_4'), msg('UI_LOGINLOG_IP_HASH_2'), msg('UI_LOGINLOG_DEVICE_2'), msg('UI_LOGINLOG_IMMUDB_2'), ''].filter(Boolean).map(h => (
+                {[msg('UI_COMMON_TIME_2'), msg('UI_COMMON_USER'), isSB && msg('UI_COMMON_BANK_2'), msg('UI_LOGINLOG_EVENT_4'), msg('UI_LOGINLOG_IP_HASH_2'), msg('UI_LOGINLOG_DEVICE_2'), ''].filter(Boolean).map(h => (
                   <th key={h} className={`px-4 py-3 text-left font-medium ${th.muted}`}>{h}</th>
                 ))}
               </tr>
@@ -277,7 +267,7 @@ export default function LoginLog() {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={isSB ? 8 : 7} className={`px-4 py-8 text-center ${th.muted}`}>{msg('UI_LOGINLOG_NO_EVENTS_MATCH_THE_CURRENT_2')}</td>
+                  <td colSpan={isSB ? 7 : 6} className={`px-4 py-8 text-center ${th.muted}`}>{msg('UI_LOGINLOG_NO_EVENTS_MATCH_THE_CURRENT_2')}</td>
                 </tr>
               ) : filtered.map(ev => {
                 const meta = EVENT_TYPE_META[ev.event_type] ?? { label: ev.event_type, darkCls: th.pill, lightCls: th.pill }
@@ -306,11 +296,6 @@ export default function LoginLog() {
                     <td className={`px-4 py-3 font-mono ${th.muted}`}>{ev.ip_hash}</td>
                     <td className={`px-4 py-3 max-w-[140px] truncate ${th.muted}`}>{ev.user_agent}</td>
                     <td className="px-4 py-3">
-                      {ev.immudb_verified
-                        ? <span className={`text-[10px] ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>{msg('UI_LOGINLOG_VERIFIED_2')}</span>
-                        : <span className={`text-[10px] ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>{msg('UI_LOGINLOG_PENDING_2')}</span>}
-                    </td>
-                    <td className="px-4 py-3">
                       {ev.session_id && (
                         <span className={`text-[10px] font-mono ${th.muted}`}>{ev.session_id}</span>
                       )}
@@ -322,9 +307,6 @@ export default function LoginLog() {
           </table>
         </div>
 
-        <p className={`mt-3 text-[10px] ${th.muted}`}>
-         {msg('UI_LOGINLOG_RECORDS_ARE_CRYPTOGRAPHICALLY_SEALED_2')}
-        </p>
       </div>
     </AppShell>
   )

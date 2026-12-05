@@ -551,18 +551,18 @@ async def get_auth_login_log(
         rows = await db.fetch(
             """
             SELECT
-                event_id,
+                event_id::text AS event_id,
                 event_type,
                 user_id,
                 username,
                 role,
                 ip_address,
                 user_agent,
-                success,
+                (event_type IN ('LOGIN_SUCCESS', 'LOGOUT')) AS success,
                 failure_reason,
                 mfa_used,
                 occurred_at::text
-            FROM cts.auth_events
+            FROM platform.login_events
             WHERE bank_id = $1
               AND occurred_at >= NOW() - ($2 || ' days')::interval
             ORDER BY occurred_at DESC
@@ -581,7 +581,7 @@ async def get_auth_login_log(
             event_id=r["event_id"],
             event_type=r["event_type"],
             user_id=r["user_id"],
-            username=r["username"],
+            username=r["username"] or r["user_id"],
             role=r["role"] or "",
             ip_address=r["ip_address"] or "—",
             user_agent=r["user_agent"],

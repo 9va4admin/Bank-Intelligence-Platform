@@ -23,6 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from apps.api.middleware.activity import ActivityMiddleware
 from apps.api.middleware.authentication import AuthenticationMiddleware
 from apps.api.middleware.rate_limit import RateLimitMiddleware
 from apps.api.middleware.security_violations import SecurityViolationMiddleware
@@ -554,6 +555,10 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["Authorization", "Content-Type", "X-Request-Id", "X-CSRF-Token"],
 )
+
+# Activity — notes where the request came from and records signed-in users' actions and downloads. Added early, so it
+# runs inside Authentication and sees the verified user.
+app.add_middleware(ActivityMiddleware)
 
 # Security violations — catches TenantIsolationError / BankIsolationError, suspends user
 # Must be outermost so it catches errors from all inner middleware and route handlers

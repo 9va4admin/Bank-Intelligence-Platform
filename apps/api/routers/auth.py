@@ -316,6 +316,9 @@ async def logout(
             try:
                 import datetime as _dt
                 claims = session_service.validate(token)
+                auth_service = getattr(request.app.state, "auth_service", None)
+                if auth_service is not None:
+                    await auth_service.record_logout(claims)
                 remaining_ttl = max(1, int(claims.expires_at - time.time()))
                 expires_dt = _dt.datetime.fromtimestamp(claims.expires_at, tz=_dt.timezone.utc)
 

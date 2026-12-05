@@ -23,6 +23,7 @@ from typing import Optional, Protocol
 import structlog
 from pydantic import BaseModel, ConfigDict
 
+from shared.audit import request_origin
 from shared.auth.connectors.base import ASTRAIdentity
 from shared.auth.connectors.local import LocalCredentials
 from shared.auth.exceptions import AuthenticationError, InvalidSessionError
@@ -88,7 +89,7 @@ class AuthService:
 
     # -- DB persistence helpers --------------------------------------------- #
 
-    async def _persist_session(self, session: IssuedSession, user_agent: str = "", ip_hash: str = "") -> None:
+    async def _persist_session(self, session: IssuedSession) -> None:
         """INSERT full session into platform.user_sessions. Fire-and-forget on error."""
         if self._db is None:
             return
@@ -98,7 +99,7 @@ class AuthService:
                 await conn.execute(
                     """
                     INSERT INTO platform.user_sessions
-                        (session_id, user_id, bank_id, expires_at, user_agent, ip_hash)
+                        (session_id, user_id, bank_id, expires_at, user_agent, ip_address)
                     VALUES ($1, $2, $3, $4, $5, $6)
                     ON CONFLICT (session_id) DO NOTHING
                     """,
@@ -106,8 +107,8 @@ class AuthService:
                     session.claims.user_id,
                     session.claims.bank_id,
                     expires_at,
-                    user_agent or None,
-                    ip_hash or None,
+                    request_origin.origin()[1] or None,
+                    request_origin.origin()[0] or None,
                 )
         except Exception:
             log.warning("auth.session.persist_failed", session_id=session.session_id)
@@ -122,27 +123,46 @@ class AuthService:
         user_id: str,
         event_type: str,
         session_id: Optional[str] = None,
-        ip_hash: Optional[str] = None,
-        user_agent: Optional[str] = None,
         failure_reason: Optional[str] = None,
+        username: Optional[str] = None,
+        role: Optional[str] = None,
+        mfa_used: bool = False,
     ) -> None:
         """INSERT a row into platform.login_events. Fire-and-forget on error."""
         if self._db is None:
             return
+        ip_address, user_agent = request_origin.origin()
         try:
             async with self._db.acquire() as conn:
                 await conn.execute(
                     """
                     INSERT INTO platform.login_events
-                        (bank_id, bank_type, user_id, event_type, ip_hash,
-                         user_agent, session_id, failure_reason)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                        (bank_id, bank_type, user_id, event_type, ip_address,
+                         user_agent, session_id, failure_reason, username, role, mfa_used)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                     """,
                     bank_id, bank_type, user_id, event_type,
-                    ip_hash, user_agent, session_id, failure_reason,
+                    ip_address or None, user_agent or None, session_id, failure_reason, username, role, mfa_used,
                 )
-        except Exception:
-            log.warning("auth.login_event.persist_failed", event_type=event_type, user_id=user_id)
+        except Exception as exc:  # noqa: BLE001
+            log.error("auth.login_event.persist_failed", event_type=event_type, user_id=user_id, error=type(exc).__name__)
+
+    async def _end_session(self, session_id: str, reason: str) -> None:
+        if self._db is None:
+            return
+        try:
+            async with self._db.acquire() as conn:
+                await conn.execute(
+                    "UPDATE platform.user_sessions SET revoked_at = now(), revoke_reason = $2 "
+                    "WHERE session_id = $1 AND revoked_at IS NULL", session_id, reason)
+        except Exception as exc:  # noqa: BLE001
+            log.error("auth.session.end_not_recorded", session_id=session_id, error=type(exc).__name__)
+
+    async def record_logout(self, claims: SessionClaims) -> None:
+        await self._end_session(claims.session_id, "LOGOUT")
+        await self._log_event(bank_id=claims.bank_id, bank_type=claims.bank_type, user_id=claims.user_id,
+                              username=claims.username, role=claims.role, event_type="LOGOUT",
+                              session_id=claims.session_id)
 
     # -- stage 1: password -------------------------------------------------- #
 
@@ -173,7 +193,7 @@ class AuthService:
         except AuthenticationError:
             await self._log_event(
                 bank_id=bank_id, bank_type="SB", user_id=username,
-                event_type="LOGIN_FAILED", failure_reason="INVALID_CREDENTIALS",
+                username=username, event_type="LOGIN_FAILED", failure_reason="INVALID_CREDENTIALS",
             )
             raise
 
@@ -185,6 +205,7 @@ class AuthService:
             await self._log_event(
                 bank_id=identity.bank_id, bank_type=_derive_bank_type(identity),
                 user_id=identity.user_id, event_type="LOGIN_SUCCESS",
+                username=identity.username, role=identity.role,
                 session_id=full.session_id,
             )
             log.warning(
@@ -215,6 +236,7 @@ class AuthService:
             await self._log_event(
                 bank_id=interim.bank_id, bank_type=interim.bank_type,
                 user_id=interim.user_id, event_type="TOTP_FAILED",
+                username=interim.username, role=interim.role, mfa_used=True,
                 failure_reason="TOTP_MISMATCH",
             )
             raise AuthenticationError(get_message("PLATFORM_INVALID_MFA_CODE"))
@@ -224,6 +246,7 @@ class AuthService:
         await self._log_event(
             bank_id=interim.bank_id, bank_type=interim.bank_type,
             user_id=interim.user_id, event_type="LOGIN_SUCCESS",
+            username=interim.username, role=interim.role, mfa_used=True,
             session_id=session.session_id,
         )
         return session
@@ -242,6 +265,7 @@ class AuthService:
             await self._log_event(
                 bank_id=interim.bank_id, bank_type=interim.bank_type,
                 user_id=interim.user_id, event_type="TOTP_FAILED",
+                username=interim.username, role=interim.role, mfa_used=True,
                 failure_reason="TOTP_MISMATCH",
             )
             raise AuthenticationError(get_message("PLATFORM_INVALID_ENROLMENT_CODE"))
@@ -252,6 +276,7 @@ class AuthService:
         await self._log_event(
             bank_id=interim.bank_id, bank_type=interim.bank_type,
             user_id=interim.user_id, event_type="LOGIN_SUCCESS",
+            username=interim.username, role=interim.role, mfa_used=True,
             session_id=session.session_id,
         )
         return session
@@ -261,7 +286,11 @@ class AuthService:
     async def refresh(self, claims: SessionClaims) -> IssuedSession:
         if not claims.mfa_authenticated:
             raise InvalidSessionError(get_message("PLATFORM_CANNOT_REFRESH_A_PRE_MFA"))
-        return self._issue_from_claims(claims, mfa_authenticated=True)
+        renewed = self._issue_from_claims(claims, mfa_authenticated=True)
+        # a renewal has a new session id: record it, so it can be seen and ended
+        await self._persist_session(renewed)
+        await self._end_session(claims.session_id, "RENEWED")
+        return renewed
 
     # -- internals ---------------------------------------------------------- #
 

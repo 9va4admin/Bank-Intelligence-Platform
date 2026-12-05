@@ -5336,7 +5336,7 @@ UI_LOGINLOG_THIS_LOG_IS_IMMUTABLE_STORED:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "This log is immutable — stored in Immudb with cryptographic verification. No entries can be edited or deleted."
+  en: "Entries cannot be edited, and the database refuses to delete any entry younger than 7 years."
   hi: ""
 
 UI_LOGINLOG_TOTAL_EVENTS:
@@ -29487,14 +29487,14 @@ UI_LOGINLOG_IMMUTABLE_AUDIT_TRAIL_OF_ALL:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "Immutable audit trail of all login events across SB and sub-member banks"
+  en: "Sign-in events across the sponsor bank and sub-member banks"
   hi: ""
 
 UI_LOGINLOG_IMMUTABLE_AUDIT_TRAIL_OF_LOGIN:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "Immutable audit trail of login events for your institution"
+  en: "Sign-in events for your institution"
   hi: ""
 
 UI_LOGINLOG_ALL_TYPES:
@@ -34808,7 +34808,7 @@ UI_LOGINLOG_IP_HASH:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "IP (hash)"
+  en: "IP address"
   hi: ""
 
 UI_LOGINLOG_DEVICE:
@@ -36679,21 +36679,21 @@ UI_LOGINLOG_IMMUTABLE_AUDIT_TRAIL_OF_ALL_2:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "Immutable audit trail of all login events across SB and sub-member banks"
+  en: "Sign-in events across the sponsor bank and sub-member banks"
   hi: ""
 
 UI_LOGINLOG_IMMUTABLE_AUDIT_TRAIL_OF_LOGIN_2:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "Immutable audit trail of login events for your institution"
+  en: "Sign-in events for your institution"
   hi: ""
 
 UI_LOGINLOG_THIS_LOG_IS_IMMUTABLE_STORED_2:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "This log is immutable — stored in Immudb with cryptographic verification. No entries can be edited or deleted."
+  en: "Entries cannot be edited, and the database refuses to delete any entry younger than 7 years."
   hi: ""
 
 UI_LOGINLOG_TOTAL_EVENTS_2:
@@ -36784,7 +36784,7 @@ UI_LOGINLOG_IP_HASH_2:
   severity: INFO
   surface: [UI]
   variables: []
-  en: "IP (hash)"
+  en: "IP address"
   hi: ""
 
 UI_LOGINLOG_DEVICE_2:

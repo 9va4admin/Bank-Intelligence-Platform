@@ -33,6 +33,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import require_user_context
+from shared.audit import request_origin
 from shared.messages import get_message
 from shared.auth.rbac import UserContext
 
@@ -894,7 +895,7 @@ async def list_user_sessions(
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT session_id, issued_at, last_active_at, user_agent, ip_hash
+            SELECT session_id, issued_at, last_active_at, user_agent, ip_address
             FROM platform.user_sessions
             WHERE user_id = $1 AND bank_id = $2
               AND revoked_at IS NULL AND expires_at > NOW()
@@ -910,7 +911,7 @@ async def list_user_sessions(
             user_id=user_id,
             created_at=row["issued_at"],
             last_active_at=row["last_active_at"],
-            ip_address=row["ip_hash"] or "****",
+            ip_address=row["ip_address"] or "****",
             user_agent=row["user_agent"] or "unknown",
             is_current=False,
         )
@@ -935,6 +936,36 @@ async def list_user_sessions(
     return sessions
 
 
+async def end_all_sessions(pool: Any, store: Any, *, bank_id: str, user_id: str, username: Optional[str],
+                           bank_type: str) -> int:
+    """Ends every live session of a user. The sign-in check reads the revocation list, not user_sessions, so each
+    session has to be written there as well - marking user_sessions alone left the user signed in."""
+    ip_address, user_agent = request_origin.origin()
+    async with pool.acquire() as conn:
+        ended = await conn.fetch(
+            "UPDATE platform.user_sessions SET revoked_at = NOW(), revoke_reason = 'ADMIN_REVOKE' "
+            "WHERE user_id = $1 AND bank_id = $2 AND revoked_at IS NULL AND expires_at > NOW() "
+            "RETURNING session_id, expires_at", user_id, bank_id)
+        for row in ended:
+            await conn.execute(
+                "INSERT INTO cts.revoked_sessions (session_id, bank_id, user_id, revoked_at, expires_at) "
+                "VALUES ($1, $2, $3, now(), $4) ON CONFLICT (session_id) DO NOTHING",
+                row["session_id"], bank_id, user_id, row["expires_at"])
+        if ended:
+            await conn.execute(
+                "INSERT INTO platform.login_events (bank_id, bank_type, user_id, username, event_type, ip_address, "
+                "user_agent) VALUES ($1, $2, $3, $4, 'FORCE_LOGOUT', $5, $6)",
+                bank_id, bank_type, user_id, username, ip_address or None, user_agent or None)
+    if store is not None:
+        for row in ended:
+            try:
+                ttl = max(1, int(row["expires_at"].timestamp() - time.time()))
+                await store.setex(f"revoked:session:{row['session_id']}", ttl, "1")
+            except Exception as exc:  # noqa: BLE001
+                log.error("user.force_logout.redis_failed", user_id=user_id, error=type(exc).__name__)
+    return len(ended)
+
+
 @router_v1.delete("/v1/admin/users/{user_id}/sessions", status_code=204)
 async def force_logout_user(
     request: Request,
@@ -949,20 +980,9 @@ async def force_logout_user(
         u = raw if (raw and raw["bank_id"] == admin["bank_id"]) else None
     if u is None:
         raise HTTPException(status_code=404, detail=get_message("API_USER_NOT_FOUND"))
-    # Revoke in DB first — this is what makes the token actually dead.
-    # Redis key cleared after so the cache reflects the revocation immediately.
-    pool = getattr(request.app.state, "db_pool_cts", None)
     if pool is not None:
-        async with pool.acquire() as conn:
-            await conn.execute(
-                """
-                UPDATE platform.user_sessions
-                SET revoked_at = NOW(), revoke_reason = 'ADMIN_REVOKE'
-                WHERE user_id = $1 AND bank_id = $2 AND revoked_at IS NULL
-                """,
-                user_id,
-                admin["bank_id"],
-            )
+        await end_all_sessions(pool, getattr(request.app.state, "redis_cts", None), bank_id=admin["bank_id"],
+                               user_id=user_id, username=u.get("username"), bank_type=u.get("bank_type") or "SB")
     redis = getattr(request.app.state, "redis_platform", None)
     if redis is not None:
         try:
