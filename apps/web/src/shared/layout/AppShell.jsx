@@ -47,6 +47,15 @@ function AdminIcon() {
     </svg>
   )
 }
+function UsersIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-4 h-4">
+      <circle cx="7.5" cy="7" r="2.6" />
+      <circle cx="14" cy="8" r="2" />
+      <path d="M2.5 16c0-2.761 2.239-4.5 5-4.5s5 1.739 5 4.5M13 12c2.4 0 4.5 1.4 4.5 3.8" strokeLinecap="round" />
+    </svg>
+  )
+}
 function BranchIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="w-4 h-4">
@@ -189,6 +198,23 @@ const SIDEBAR_MODULES = [
     ],
   },
   {
+    id: 'users',
+    label: uiMsg('UI_USERS_MENU'),
+    fullLabel: uiMsg('UI_USERS_MENU_FULL'),
+    Icon: UsersIcon,
+    sections: [
+      {
+        label: uiMsg('UI_USERS_MENU'),
+        items: [
+          { to: '/admin/users',                      label: uiMsg('UI_USERS_MENU_USERS'),    perm: 'user:manage' },
+          { to: '/admin/login-log',                  label: uiMsg('UI_USERS_MENU_SIGN_INS'), perm: 'user:manage' },
+          { to: '/cts/reports/user-activity',        label: uiMsg('UI_USERS_MENU_ACTIVITY'), perm: 'user:manage' },
+          { to: '/cts/config/thresholds', label: uiMsg('UI_USERS_MENU_DOMAINS'),  perm: 'user:manage' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'admin',
     label: uiMsg('UI_APPSHELL_ADMIN'),
     fullLabel: uiMsg('UI_APPSHELL_ADMINISTRATION'),
@@ -197,7 +223,6 @@ const SIDEBAR_MODULES = [
       {
         label: uiMsg('UI_APPSHELL_ADMIN'),
         items: [
-          { to: '/admin/users',                  label: uiMsg('UI_USERMANAGEMENT_USER_MANAGEMENT'),  perm: 'user:manage'          },
           { to: '/cts/schedules',                label: uiMsg('UI_APPSHELL_SCHEDULES'),        perm: 'config:layer3:submit' },
           { to: '/cts/config',                   label: uiMsg('UI_APPSHELL_CONFIGURATION'),    perm: 'config:layer3:submit' },
           { to: '/cts/config/sub-member-banks',  label: uiMsg('UI_COMMON_SUB_MEMBER_BANKS'), perm: 'smb:config_change',  sbOnly: true, smbMgmt: true },
@@ -325,6 +350,7 @@ function useBreadcrumb(pathname, reports) {
 }
 
 function activeModuleId(pathname) {
+  if (['/admin/users', '/admin/login-log', '/cts/reports/user-activity'].some(p => pathname.startsWith(p))) return 'users'
   if (
     pathname.startsWith('/admin') ||
     pathname.startsWith('/cts/config') ||

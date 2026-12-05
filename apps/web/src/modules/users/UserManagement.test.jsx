@@ -3,10 +3,10 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import UserManagement from './UserManagement'
 
-vi.mock('../../../shared/theme/ThemeContext', () => ({
+vi.mock('../../shared/theme/ThemeContext', () => ({
   useTheme: () => ({ isDark: false, toggle: vi.fn() }),
 }))
-vi.mock('../../../shared/layout/AppShell', () => ({
+vi.mock('../../shared/layout/AppShell', () => ({
   default: ({ children }) => <div data-testid="appshell">{children}</div>,
 }))
 
@@ -65,10 +65,9 @@ describe('UserManagement', () => {
     expect(screen.getByText('Edit User')).toBeTruthy()
   })
 
-  it('opens the TOTP set-up dialog for a user without TOTP', () => {
+  it('does not offer to set up TOTP for someone else (users enrol at first sign-in)', () => {
     renderPage()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Setup TOTP' })[0])
-    expect(screen.getByText('Set Up TOTP Authenticator')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Setup TOTP' })).toBeFalsy()
   })
 
   it('inactive users show Inactive badge', () => {

@@ -23,7 +23,10 @@ from typing import Optional, Protocol
 import structlog
 from pydantic import BaseModel, ConfigDict
 
+from argon2 import PasswordHasher
+
 from shared.audit import request_origin
+from shared.user_management import policy as password_policy
 from shared.auth.connectors.base import ASTRAIdentity
 from shared.auth.connectors.local import LocalCredentials
 from shared.auth.exceptions import AuthenticationError, InvalidSessionError
@@ -38,6 +41,7 @@ class LoginOutcome(str, Enum):
     MFA_REQUIRED = "MFA_REQUIRED"                        # enrolled — supply a TOTP code
     MFA_ENROLLMENT_REQUIRED = "MFA_ENROLLMENT_REQUIRED"  # first login — enrol then confirm
     DEV_BYPASS = "DEV_BYPASS"                            # dev-only: MFA skipped, full session issued
+    PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"   # temporary password: change it before anything else
 
 
 class LoginResult(BaseModel):
@@ -51,6 +55,9 @@ class AccountEnrollmentStore(Protocol):
 
     async def is_totp_enrolled(self, user_id: str) -> bool: ...
     async def set_totp_enrolled(self, user_id: str, enrolled: bool) -> None: ...
+
+
+_hasher = PasswordHasher()
 
 
 def _derive_bank_type(identity: ASTRAIdentity) -> str:
@@ -197,6 +204,10 @@ class AuthService:
             )
             raise
 
+        if await self._must_change(identity.user_id):
+            return LoginResult(outcome=LoginOutcome.PASSWORD_CHANGE_REQUIRED,
+                               interim_session=self._issue_from_identity(identity, mfa_authenticated=False))
+
         # Dev bypass: skip MFA entirely and issue a full session immediately.
         # Never active in production — dev_mode is wired from ASTRA_ENV at startup.
         if self._dev_mode:
@@ -226,10 +237,40 @@ class AuthService:
         )
         return LoginResult(outcome=outcome, interim_session=interim)
 
+    # -- temporary password: must be replaced before MFA --------------------- #
+
+    async def _must_change(self, user_id: str) -> bool:
+        check = getattr(self._accounts, "must_change_password", None)     # identity-provider stores have none
+        return bool(await check(user_id)) if check is not None else False
+
+    async def _require_own_password(self, user_id: str) -> None:
+        if await self._must_change(user_id):
+            raise AuthenticationError(get_message("API_PASSWORD_CHANGE_REQUIRED"))
+
+    async def change_password(self, interim: SessionClaims, current: str, new: str, *, min_length: int) -> LoginOutcome:
+        """Replaces the temporary password, then says which MFA step comes next. ValueError: the new one is refused."""
+        self._require_half_session(interim)
+        try:
+            _hasher.verify(await self._accounts.password_hash(interim.user_id), current)
+        except Exception:
+            await self._log_event(bank_id=interim.bank_id, bank_type=interim.bank_type, user_id=interim.user_id,
+                                  username=interim.username, role=interim.role, event_type="LOGIN_FAILED",
+                                  failure_reason="WRONG_CURRENT_PASSWORD")
+            raise AuthenticationError(get_message("API_INVALID_CREDENTIALS")) from None
+        problem = password_policy.password_problem(new, old=current, username=interim.username, min_length=min_length)
+        if problem is not None:
+            raise ValueError(problem)
+        await self._accounts.set_password(interim.user_id, _hasher.hash(new))
+        await self._log_event(bank_id=interim.bank_id, bank_type=interim.bank_type, user_id=interim.user_id,
+                              username=interim.username, role=interim.role, event_type="PASSWORD_CHANGED")
+        enrolled = await self._accounts.is_totp_enrolled(interim.user_id)
+        return LoginOutcome.MFA_REQUIRED if enrolled else LoginOutcome.MFA_ENROLLMENT_REQUIRED
+
     # -- stage 2a: verify (already enrolled) -------------------------------- #
 
     async def verify_mfa(self, interim: SessionClaims, code: str) -> IssuedSession:
         self._require_half_session(interim)
+        await self._require_own_password(interim.user_id)
         ok = await self._mfa.verify(interim.user_id, code)
         if not ok:
             log.warning("auth.mfa.verify_failed", user_id=interim.user_id)
@@ -255,10 +296,12 @@ class AuthService:
 
     async def begin_enrollment(self, interim: SessionClaims) -> EnrollmentChallenge:
         self._require_half_session(interim)
+        await self._require_own_password(interim.user_id)
         return await self._mfa.begin_enrollment(interim.user_id, interim.username)
 
     async def confirm_enrollment(self, interim: SessionClaims, code: str) -> IssuedSession:
         self._require_half_session(interim)
+        await self._require_own_password(interim.user_id)
         ok = await self._mfa.confirm_enrollment(interim.user_id, code)
         if not ok:
             log.warning("auth.mfa.enroll_failed", user_id=interim.user_id)

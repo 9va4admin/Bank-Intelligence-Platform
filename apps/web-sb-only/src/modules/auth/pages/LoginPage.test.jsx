@@ -83,3 +83,47 @@ describe('LoginPage', () => {
     expect(screen.getByText(/JBSW Y3DP EHPK 3PXP/)).toBeTruthy()
   })
 })
+
+describe('first sign-in with the emailed password', () => {
+  beforeEach(() => { vi.restoreAllMocks(); sessionStorage.clear() })
+
+  const answer = (status, body) => ({ ok: status < 300, status, json: async () => body })
+  async function signIn(replies) {
+    global.fetch = vi.fn()
+    for (const r of replies) global.fetch.mockResolvedValueOnce(r)
+    render(<MemoryRouter><LoginPage /></MemoryRouter>)
+    fireEvent.change(screen.getByPlaceholderText('operator.name'), { target: { value: 'ops1' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'temp-pw' } })
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
+    await screen.findByLabelText('New password')
+  }
+  const forced = answer(200, { outcome: 'PASSWORD_CHANGE_REQUIRED', requires: 'password_change', csrf_token: 'csrf-9' })
+  const choose = (first, second) => {
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: first } })
+    fireEvent.change(screen.getByLabelText('New password again'), { target: { value: second } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save new password' }))
+  }
+
+  it('must choose a new password before the authenticator', async () => {
+    await signIn([forced, answer(200, { requires: 'mfa_code' })])
+    choose('a-long-new-password', 'a-long-new-password')
+    await waitFor(() => expect(screen.queryByLabelText('New password')).toBeFalsy())
+    const [url, options] = global.fetch.mock.calls[1]
+    expect(url).toBe('/v1/auth/password/change')
+    expect(JSON.parse(options.body)).toEqual({ current_password: 'temp-pw', new_password: 'a-long-new-password' })
+    expect(options.headers['X-CSRF-Token']).toBe('csrf-9')
+  })
+
+  it('does not send two entries that differ', async () => {
+    await signIn([forced])
+    choose('a-long-new-password', 'a-long-new-passwerd')
+    expect(await screen.findByText('The two passwords are not the same.')).toBeTruthy()
+    expect(global.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows why the server refused the new password', async () => {
+    await signIn([forced, answer(422, { detail: 'Use at least 12 characters.' })])
+    choose('short', 'short')
+    expect(await screen.findByText('Use at least 12 characters.')).toBeTruthy()
+  })
+})

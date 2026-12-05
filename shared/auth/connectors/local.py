@@ -78,6 +78,11 @@ class LocalAuthConnector(AuthConnector):
             log.warn("auth.local.wrong_password", bank_id=self.bank_id, attempts=new_failures)
             raise AuthenticationError(get_message("API_INVALID_CREDENTIALS"))
 
+        # a temporary password that was never changed stops working
+        expires = account.get("password_expires_at")
+        if account.get("must_change_password") and expires is not None and expires.timestamp() < time.time():
+            raise AuthenticationError(get_message("API_INVALID_CREDENTIALS"))
+
         await self._update_on_success(account["user_id"])
         log.info("auth.local.success", bank_id=self.bank_id, username=credentials.username)
 
@@ -145,7 +150,7 @@ class YugabyteDBLocalAuthConnector(LocalAuthConnector):
     _COLS = (
         "user_id, bank_id, entity_type, entity_id, username, display_name, "
         "password_hash, role, permission_level, bank_type, pu_ids, branch_ids, "
-        "is_active, failed_attempts, locked_until, email, phone"
+        "is_active, failed_attempts, locked_until, email, phone, must_change_password, password_expires_at"
     )
 
     def __init__(self, bank_id: str, db_pool: Any) -> None:

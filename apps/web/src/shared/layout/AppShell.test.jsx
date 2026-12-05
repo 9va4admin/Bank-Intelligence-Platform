@@ -102,12 +102,23 @@ describe('AppShell sidebar navigation', () => {
     expect(screen.getByText('Hello World Content')).toBeTruthy()
   })
 
+  const openModule = (name) => {
+    const button = screen.getAllByText(name).map(el => el.closest('button')).find(Boolean)
+    fireEvent.click(button)
+  }
+
   it('shows Admin items after clicking Admin module', () => {
     renderShell('/cts')
-    const adminBtns = screen.getAllByText('Admin')
-    const adminBtn = adminBtns.find((el) => el.closest('button'))
-    if (adminBtn) fireEvent.click(adminBtn.closest('button'))
-    expect(screen.getByText('User Management')).toBeTruthy()
+    openModule('Admin')
+    expect(screen.getByText('Allocation Panel')).toBeTruthy()
+  })
+
+  it('has user management as its own module', () => {
+    renderShell('/cts')
+    openModule('Users')
+    for (const item of ['Users and access', 'Sign-in log', 'Activity report', 'Allowed email domains']) {
+      expect(screen.getByText(item)).toBeTruthy()
+    }
   })
 
   it('shows bank name in topbar', () => {

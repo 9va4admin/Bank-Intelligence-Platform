@@ -6,11 +6,11 @@
  */
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useTheme } from '../../../shared/theme/ThemeContext'
-import { useBankContext } from '../../../shared/context/BankContext'
-import AppShell from '../../../shared/layout/AppShell'
-import { BANK_CONFIG } from '../../../shared/config/bank.config'
-import { msg } from '../../../shared/messages'
+import { useTheme } from '../../shared/theme/ThemeContext'
+import { useBankContext } from '../../shared/context/BankContext'
+import AppShell from '../../shared/layout/AppShell'
+import { BANK_CONFIG } from '../../shared/config/bank.config'
+import { msg } from '../../shared/messages'
 
 const USE_MOCK = BANK_CONFIG.deployment_mode === 'DEMO'
 
@@ -24,10 +24,20 @@ async function apiFetch(path, opts = {}) {
   })
   if (!res.ok) {
     const b = await res.json().catch(() => ({}))
-    throw new Error(b.detail || `HTTP ${res.status}`)
+    throw new Error(typeof b.detail === 'string' ? b.detail : b.detail ? JSON.stringify(b.detail) : `HTTP ${res.status}`)
   }
   if (res.status === 204) return null
   return res.json()
+}
+
+// Every account, active or not: an inactive one must be visible to be activated again. The server returns 100 a page.
+async function allUsers() {
+  const users = []
+  for (let page = 1; ; page += 1) {
+    const body = await apiFetch(`/v1/admin/users?active_only=false&limit=100&page=${page}`)
+    users.push(...(body.users ?? []))
+    if (!body.users?.length || users.length >= (body.total ?? 0)) return { users, total: users.length }
+  }
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -255,7 +265,7 @@ const ENGAGEMENT_FIELDS = [
   ['engagement_ends_on', 'UI_USERMANAGEMENT_EXAM_ENDS'],
 ]
 
-function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankMode }) {
+function CreateEditModal({ user, isDark, onClose, onSave, error, defaultBankType, bankMode }) {
   const isEdit = !!user
   const [form, setForm] = useState(user ? {
     display_name:     user.display_name,
@@ -386,6 +396,8 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
           </div>
         )}
 
+        {error && <p role="alert" className="text-[12px] text-red-500">{error}</p>}
+
         {isEdit && (
           <Field label={msg('UI_COMMON_STATUS')} isDark={isDark}>
             <label className={`flex items-center gap-2 text-sm ${body} cursor-pointer`}>
@@ -404,64 +416,32 @@ function CreateEditModal({ user, isDark, onClose, onSave, defaultBankType, bankM
   )
 }
 
-// ─── TOTP modals (unchanged logic) ───────────────────────────────────────────
+// ─── History ────────────────────────────────────────────────────────────────
 
-function TOTPSetupModal({ user, isDark, onClose }) {
-  const [step, setStep] = useState('setup')
-  const [code, setCode] = useState('')
-  const [verified, setVerified] = useState(null)
-
-  const demoBase32 = 'JBSWY3DPEHPK3PXP'
-  const otpauthUri = `otpauth://totp/ASTRA:${user.email}?secret=${demoBase32}&issuer=ASTRA`
-
-  const btnPri = 'px-4 py-1.5 rounded-lg text-[12px] font-medium bg-gold-400 hover:bg-gold-500 text-navy-950 transition-colors'
-  const btnSec = isDark ? 'px-4 py-1.5 rounded-lg text-[12px] border border-white/10 text-slate-300 hover:text-white transition-colors' : 'px-4 py-1.5 rounded-lg text-[12px] border border-slate-200 text-slate-600 hover:text-slate-900 transition-colors'
+function HistoryModal({ user, isDark, onClose, onSignOut }) {
+  const { data, error } = useQuery({
+    queryKey: ['admin-user-history', user.user_id],
+    queryFn: () => USE_MOCK ? Promise.resolve({ items: [] }) : apiFetch(`/v1/admin/users/${user.user_id}/history`),
+    retry: false,
+  })
+  const items = data?.items ?? []
+  const body = isDark ? 'text-slate-300' : 'text-slate-700'
   const muted = isDark ? 'text-slate-400' : 'text-slate-500'
-  const body = isDark ? 'text-slate-200' : 'text-slate-800'
-  const codeBg = isDark ? 'bg-navy-950 border border-white/10 text-emerald-400' : 'bg-slate-100 border border-slate-200 text-emerald-700'
-
   return (
-    <Modal title={msg('UI_USERMANAGEMENT_SET_UP_TOTP_AUTHENTICATOR')} onClose={onClose} isDark={isDark}>
-      <div className="px-6 py-5">
-        {step === 'setup' && (
-          <div className="space-y-4">
-            <p className={`text-[12px] ${muted}`}>{msg('UI_USERMANAGEMENT_SCAN_THIS_URI_IN_GOOGLE')}</p>
-            <div className={`rounded-xl p-4 font-mono text-[11px] break-all ${codeBg}`}>{otpauthUri}</div>
-            <div className="space-y-1">
-              <p className={`text-[10px] ${muted}`}>{msg('UI_USERMANAGEMENT_MANUAL_ENTRY_SECRET_KEY_BASE32')}</p>
-              <div className={`rounded-lg px-3 py-2 font-mono text-sm tracking-widest ${isDark ? 'bg-white/5 text-white' : 'bg-slate-100 text-slate-900'}`}>{demoBase32}</div>
-            </div>
-            <p className={`text-[11px] ${isDark ? 'text-amber-400' : 'text-amber-600'}`}>{msg('UI_USERMANAGEMENT_STORE_THIS_BACKUP_CODE_SECURELY')}</p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={onClose} className={btnSec}>{msg('UI_COMMON_CANCEL')}</button>
-              <button onClick={() => setStep('confirm')} className={btnPri}>{msg('UI_USERMANAGEMENT_I_VE_SCANNED_IT')}</button>
-            </div>
+    <Modal title={msg('UI_USERS_HISTORY_TITLE', { display_name: user.display_name })} onClose={onClose} isDark={isDark}>
+      <div className="px-6 py-5 max-h-80 overflow-y-auto space-y-1.5">
+        {error && <p className="text-[12px] text-red-500">{error.message}</p>}
+        {data && items.length === 0 && <p className={`text-[12px] ${muted}`}>{msg('UI_USERS_HISTORY_EMPTY')}</p>}
+        {items.map((item, i) => (
+          <div key={i} className="flex gap-3 text-[11px]">
+            <span className={`font-mono ${muted}`}>{fmt(item.at)}</span>
+            <span className={`flex-1 break-all ${body}`}>{item.what}</span>
+            <span className={`font-mono ${muted}`}>{item.by ?? item.ip_address ?? ''}</span>
           </div>
-        )}
-        {step === 'confirm' && (
-          <div className="space-y-4">
-            <p className={`text-[12px] ${muted}`}>{msg('UI_USERMANAGEMENT_ENTER_THE_6_DIGIT_CODE')}</p>
-            <input
-              className={`${inputCls(isDark)} text-center tracking-[0.5em] font-mono text-xl`}
-              maxLength={6} value={code}
-              onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setVerified(null) }}
-              placeholder="000000"
-            />
-            {verified === false && <p className="text-[11px] text-red-400">{msg('UI_USERMANAGEMENT_INCORRECT_CODE_TRY_AGAIN')}</p>}
-            <div className="flex justify-end gap-2 pt-2">
-              <button onClick={() => setStep('setup')} className={btnSec}>{msg('UI_SCANNERSETUPGUIDE_BACK')}</button>
-              <button onClick={() => { if (code.length === 6) { setVerified(true); setStep('done') } else setVerified(false) }} className={btnPri} disabled={code.length !== 6}>{msg('UI_USERMANAGEMENT_VERIFY_ACTIVATE')}</button>
-            </div>
-          </div>
-        )}
-        {step === 'done' && (
-          <div className="space-y-4 text-center py-4">
-            <div className="text-4xl">✅</div>
-            <p className={`text-sm font-medium ${body}`}>{msg('UI_USERMANAGEMENT_TOTP_ACTIVATED')}</p>
-            <p className={`text-[12px] ${muted}`}>{msg('UI_USERMANAGEMENT_WILL_NOW_BE_PROMPTED_FOR', { display_name: user.display_name })}</p>
-            <button onClick={onClose} className={btnPri + ' mx-auto block mt-4'}>{msg('UI_USERMANAGEMENT_DONE')}</button>
-          </div>
-        )}
+        ))}
+      </div>
+      <div className={`flex justify-end px-6 py-4 border-t ${isDark ? 'border-white/10' : 'border-slate-200'}`}>
+        <button onClick={onSignOut} className="px-4 py-1.5 rounded-lg text-[12px] font-medium bg-red-600 hover:bg-red-500 text-white">{msg('UI_USERS_SIGN_OUT_EVERYWHERE')}</button>
       </div>
     </Modal>
   )
@@ -493,65 +473,59 @@ export default function UserManagement() {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState(null)
 
-  const { data: usersData } = useQuery({
+  const [notice, setNotice] = useState(null)      // { ok, text }
+  const [formError, setFormError] = useState('')
+
+  const { data: usersData, error: loadError } = useQuery({
     queryKey: ['admin-users', bankId],
-    queryFn: () => USE_MOCK
-      ? Promise.resolve({ users: MOCK_USERS, total: MOCK_USERS.length })
-      : apiFetch('/v1/admin/users'),
+    queryFn: () => USE_MOCK ? Promise.resolve({ users: MOCK_USERS, total: MOCK_USERS.length }) : allUsers(),
     staleTime: 30_000,
+    retry: false,
   })
   const users = usersData?.users ?? (USE_MOCK ? MOCK_USERS : [])
 
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['admin-users', bankId] })
+  const closeModal = () => { setModal(null); setFormError('') }
 
-  const createMut = useMutation({
-    mutationFn: (body) => USE_MOCK
-      ? Promise.resolve({ ...body, user_id: `usr-${Date.now()}`, is_active: true, totp_enabled: false, last_login_at: null })
-      : apiFetch('/v1/admin/users', { method: 'POST', body: JSON.stringify(body) }),
-    onSuccess: invalidate,
-  })
-
-  const updateMut = useMutation({
-    mutationFn: ({ userId, body }) => USE_MOCK
-      ? Promise.resolve({})
-      : apiFetch(`/v1/admin/users/${userId}`, { method: 'PUT', body: JSON.stringify(body) }),
-    onSuccess: invalidate,
-  })
-
-  const deactivateMut = useMutation({
-    mutationFn: (userId) => USE_MOCK
+  // One path for every change: say what happened, or why the server refused.
+  const act = useMutation({
+    mutationFn: ({ path, method, body }) => USE_MOCK
       ? Promise.resolve(null)
-      : apiFetch(`/v1/admin/users/${userId}`, { method: 'DELETE' }),
-    onSuccess: invalidate,
+      : apiFetch(path, { method, body: body ? JSON.stringify(body) : undefined }),
+    onSuccess: (data, { done }) => {
+      qc.invalidateQueries({ queryKey: ['admin-users', bankId] })
+      setNotice(done(data))
+      closeModal()
+    },
+    onError: (err, { inForm }) => {
+      if (inForm) setFormError(err.message)
+      else { setNotice({ ok: false, text: err.message }); closeModal() }
+    },
   })
 
-  const totpResetMut = useMutation({
-    mutationFn: (userId) => USE_MOCK
-      ? Promise.resolve(null)
-      : apiFetch(`/v1/admin/users/${userId}/totp`, { method: 'DELETE' }),
-    onSuccess: invalidate,
-  })
-
-  const closeModal = () => setModal(null)
+  const emailed = (data, email, otherwise) => {
+    if (data?.invitation_sent === false) return { ok: false, text: msg('UI_USERS_PASSWORD_NOT_SENT', { email }) }
+    if (data?.invitation_sent) return { ok: true, text: msg('UI_USERS_PASSWORD_SENT', { email }) }
+    return { ok: true, text: otherwise }
+  }
+  const saved = () => ({ ok: true, text: msg('UI_USERS_SAVED') })
 
   const handleSave = (form) => {
+    setFormError('')
     if (modal?.user) {
-      updateMut.mutate({ userId: modal.user.user_id, body: form })
+      act.mutate({ path: `/v1/admin/users/${modal.user.user_id}`, method: 'PUT', body: form, done: saved, inForm: true })
     } else {
-      createMut.mutate(form)
+      act.mutate({ path: '/v1/admin/users', method: 'POST', body: form, inForm: true,
+        done: data => emailed(data, form.email, msg('UI_USERS_CREATED')) })
     }
-    closeModal()
   }
 
-  const handleDeactivate = (user) => {
-    deactivateMut.mutate(user.user_id)
-    closeModal()
-  }
-
-  const handleResetTOTP = (user) => {
-    totpResetMut.mutate(user.user_id)
-    closeModal()
-  }
+  const handleDeactivate = (user) => act.mutate({ path: `/v1/admin/users/${user.user_id}`, method: 'DELETE', done: saved })
+  const handleActivate = (user) => act.mutate({ path: `/v1/admin/users/${user.user_id}`, method: 'PUT', body: { is_active: true }, done: saved })
+  const handleResetTOTP = (user) => act.mutate({ path: `/v1/admin/users/${user.user_id}/totp`, method: 'DELETE', done: saved })
+  const handleResetPassword = (user) => act.mutate({ path: `/v1/admin/users/${user.user_id}/password-reset`, method: 'POST',
+    done: data => emailed(data, user.email, msg('UI_USERS_SAVED')) })
+  const handleSignOut = (user) => act.mutate({ path: `/v1/admin/users/${user.user_id}/sessions`, method: 'DELETE',
+    done: () => ({ ok: true, text: msg('UI_USERS_SIGNED_OUT', { display_name: user.display_name }) }) })
 
   const th = {
     page:    isDark ? 'bg-navy-950' : 'bg-slate-50',
@@ -632,6 +606,15 @@ export default function UserManagement() {
             </div>
           )}
 
+          {loadError && <p role="alert" className="text-[12px] text-red-500">{msg('UI_USERS_LOAD_FAILED', { reason: loadError.message })}</p>}
+          {notice && (
+            <div role="status" className={`rounded-xl border px-4 py-2.5 text-[12px] ${notice.ok
+              ? (isDark ? 'bg-emerald-900/20 border-emerald-700/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-700')
+              : (isDark ? 'bg-amber-900/20 border-amber-700/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-700')}`}>
+              {notice.text}
+            </div>
+          )}
+
           {/* Search + inline stats */}
           <div className="flex gap-3 items-center">
             <input
@@ -691,16 +674,22 @@ export default function UserManagement() {
                             ? (isDark ? 'bg-emerald-900/30 text-emerald-300 border-emerald-700/30' : 'bg-emerald-100 text-emerald-700 border-emerald-300')
                             : (isDark ? 'bg-slate-800 text-slate-500 border-white/5' : 'bg-slate-100 text-slate-400 border-slate-200')
                         }`}>{u.is_active ? msg('UI_USERMANAGEMENT_ACTIVE_2') : msg('UI_USERMANAGEMENT_INACTIVE')}</span>
+                        {u.is_locked && <div className="text-[10px] text-red-500 mt-1">{msg('UI_USERS_LOCKED')}</div>}
+                        {u.must_change_password && <div className="text-[10px] text-amber-500 mt-1">{msg('UI_USERS_TEMPORARY_PASSWORD')}</div>}
                       </td>
                       <td className={`px-4 py-3 text-[11px] ${th.muted} font-mono`}>{fmt(u.last_login_at ?? u.last_login)}</td>
                       <td className="px-4 py-3">
                         <div className="flex gap-2 justify-end">
                           <button onClick={() => setModal({ type: 'edit', user: u })} className={`text-[10px] px-2.5 py-1 rounded border transition-colors ${isDark ? 'border-white/10 text-slate-400 hover:text-white' : 'border-slate-200 text-slate-500 hover:text-slate-800'}`}>{msg('UI_COMMON_EDIT')}</button>
-                          {!u.totp_enabled && u.is_active && (
-                            <button onClick={() => setModal({ type: 'totp_setup', user: u })} className="text-[10px] px-2.5 py-1 rounded border border-blue-700/40 text-blue-400 hover:text-blue-300 transition-colors">{msg('UI_USERMANAGEMENT_SETUP_TOTP')}</button>
-                          )}
                           {u.totp_enabled && (
                             <button onClick={() => setModal({ type: 'totp_reset', user: u })} className={`text-[10px] px-2.5 py-1 rounded border transition-colors ${isDark ? 'border-amber-700/40 text-amber-400 hover:text-amber-300' : 'border-amber-300 text-amber-600 hover:text-amber-700'}`}>{msg('UI_USERMANAGEMENT_RESET_TOTP')}</button>
+                          )}
+                          {u.is_active && (
+                            <button onClick={() => setModal({ type: 'password_reset', user: u })} className={`text-[10px] px-2.5 py-1 rounded border transition-colors ${isDark ? 'border-white/10 text-slate-400 hover:text-white' : 'border-slate-200 text-slate-500 hover:text-slate-800'}`}>{msg('UI_USERS_RESET_PASSWORD')}</button>
+                          )}
+                          <button onClick={() => setModal({ type: 'history', user: u })} className={`text-[10px] px-2.5 py-1 rounded border transition-colors ${isDark ? 'border-white/10 text-slate-400 hover:text-white' : 'border-slate-200 text-slate-500 hover:text-slate-800'}`}>{msg('UI_USERS_HISTORY')}</button>
+                          {!u.is_active && (
+                            <button onClick={() => setModal({ type: 'activate', user: u })} className="text-[10px] px-2.5 py-1 rounded border border-emerald-600/40 text-emerald-500">{msg('UI_USERS_ACTIVATE')}</button>
                           )}
                           {u.is_active && (
                             <button onClick={() => setModal({ type: 'deactivate', user: u })} className={`text-[10px] px-2.5 py-1 rounded border transition-colors ${isDark ? 'border-red-700/40 text-red-400 hover:text-red-300' : 'border-red-300 text-red-600 hover:text-red-700'}`}>{msg('UI_COMMON_DEACTIVATE')}</button>
@@ -737,11 +726,18 @@ export default function UserManagement() {
           isDark={isDark}
           onClose={closeModal}
           onSave={handleSave}
+          error={formError}
           defaultBankType={bankTypeTab}
           bankMode={bankMode}
         />
       )}
-      {modal?.type === 'totp_setup' && <TOTPSetupModal user={modal.user} isDark={isDark} onClose={closeModal} />}
+      {modal?.type === 'history' && <HistoryModal user={modal.user} isDark={isDark} onClose={closeModal} onSignOut={() => handleSignOut(modal.user)} />}
+      {modal?.type === 'password_reset' && (
+        <ConfirmModal title={msg('UI_USERS_RESET_PASSWORD')} message={msg('UI_USERS_RESET_PASSWORD_CONFIRM', { display_name: modal.user.display_name })} confirmLabel={msg('UI_USERS_SEND_NEW_PASSWORD')} isDark={isDark} onClose={closeModal} onConfirm={() => handleResetPassword(modal.user)} />
+      )}
+      {modal?.type === 'activate' && (
+        <ConfirmModal title={msg('UI_USERS_ACTIVATE_TITLE')} message={msg('UI_USERS_ACTIVATE_CONFIRM', { display_name: modal.user.display_name })} confirmLabel={msg('UI_USERS_ACTIVATE_TITLE')} isDark={isDark} onClose={closeModal} onConfirm={() => handleActivate(modal.user)} />
+      )}
       {modal?.type === 'totp_reset' && (
         <ConfirmModal title={msg('UI_USERMANAGEMENT_RESET_TOTP')} message={msg('UI_USERMANAGEMENT_THIS_WILL_DISABLE_TOTP_FOR', { display_name: modal.user.display_name })} confirmLabel={msg('UI_USERMANAGEMENT_RESET_TOTP')} danger isDark={isDark} onClose={closeModal} onConfirm={() => handleResetTOTP(modal.user)} />
       )}

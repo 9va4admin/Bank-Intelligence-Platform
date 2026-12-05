@@ -131,6 +131,17 @@ class EmailChannel:
         log.info("email.sent", recipient=request.recipient, template_id=request.template_id)
         return {"message_id": f"postal-{request.notification_id}", "status": "sent"}
 
+    async def send_text(self, recipient: str, subject: str, body: str, *, reference: str) -> None:
+        """A single plain message with its own subject and body. The body is never logged."""
+        self._assert_ready()
+        msg = MIMEText(body, "plain", "utf-8")
+        msg["Subject"], msg["From"], msg["To"] = subject, self._from_address, recipient
+        try:
+            await asyncio.to_thread(self._send_sync, recipient, msg.as_string())
+        except Exception as exc:
+            raise NotificationDeliveryError(get_message("PLATFORM_EMAIL_SEND_FAILED", exc=type(exc).__name__)) from exc
+        log.info("email.sent", reference=reference)
+
     def _send_sync(self, recipient: str, text: str) -> None:
         try:
             self._smtp.sendmail(self._from_address, recipient, text)

@@ -59097,3 +59097,316 @@ API_BRANCH_MANAGER_NEEDS_A_BRANCH:
   variables: []
   en: "Choose at least one branch for a branch manager."
   hi: ""
+
+API_USER_NO_ALLOWED_DOMAINS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "No email domain is allowed yet. Set the allowed email domains first."
+  hi: ""
+
+API_USER_DOMAIN_NOT_ALLOWED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "This email domain is not allowed for user registration."
+  hi: ""
+
+API_PASSWORD_CHANGE_REQUIRED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Change your temporary password first."
+  hi: ""
+
+PLATFORM_EMAIL_FIRST_PASSWORD_SUBJECT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Your ASTRA sign-in"
+  hi: ""
+
+PLATFORM_EMAIL_FIRST_PASSWORD_BODY:
+  severity: INFO
+  surface: [UI]
+  variables:
+    - email
+    - password
+    - valid_hours
+    - address
+  en: "An account was set up for you.\nSign-in name: {email}\nTemporary password: {password}\nIt works for {valid_hours} hours, and you will be asked to choose your own password when you first sign in.\n{address}"
+  hi: ""
+
+API_USER_EMAIL_NOT_SET_UP:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Email is not set up, so a temporary password cannot be sent. Set up the mail server first."
+  hi: ""
+
+API_PASSWORD_TOO_SHORT:
+  severity: INFO
+  surface: [UI]
+  variables:
+    - min_length
+  en: "Use at least {min_length} characters."
+  hi: ""
+
+API_PASSWORD_SAME_AS_OLD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Choose a password different from the temporary one."
+  hi: ""
+
+API_PASSWORD_CONTAINS_NAME:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The password must not contain your sign-in name."
+  hi: ""
+
+API_PASSWORD_TOO_SIMPLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Use more different characters."
+  hi: ""
+
+API_EMAIL_DOMAINS_ALLOWED_FOR_USER_REGISTRATION:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Email domains allowed for user registration, for example [\"bank.co.in\"]."
+  hi: ""
+
+UI_USERS_ACTIVATE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Activate"
+  hi: ""
+
+UI_USERS_ACTIVATE_TITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Activate user"
+  hi: ""
+
+UI_USERS_ACTIVATE_CONFIRM:
+  severity: INFO
+  surface: [UI]
+  variables: [display_name]
+  en: "{display_name} will be able to sign in again."
+  hi: ""
+
+UI_USERS_RESET_PASSWORD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Reset password"
+  hi: ""
+
+UI_USERS_SEND_NEW_PASSWORD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Send new password"
+  hi: ""
+
+UI_USERS_RESET_PASSWORD_CONFIRM:
+  severity: INFO
+  surface: [UI]
+  variables: [display_name]
+  en: "{display_name} will get a new temporary password by email and will be signed out everywhere."
+  hi: ""
+
+UI_USERS_HISTORY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "History"
+  hi: ""
+
+UI_USERS_HISTORY_TITLE:
+  severity: INFO
+  surface: [UI]
+  variables: [display_name]
+  en: "History of {display_name}"
+  hi: ""
+
+UI_USERS_HISTORY_EMPTY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Nothing recorded yet."
+  hi: ""
+
+UI_USERS_SIGN_OUT_EVERYWHERE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sign out everywhere"
+  hi: ""
+
+UI_USERS_SIGNED_OUT:
+  severity: INFO
+  surface: [UI]
+  variables: [display_name]
+  en: "{display_name} has been signed out."
+  hi: ""
+
+UI_USERS_PASSWORD_SENT:
+  severity: INFO
+  surface: [UI]
+  variables: [email]
+  en: "A temporary password has been emailed to {email}."
+  hi: ""
+
+UI_USERS_PASSWORD_NOT_SENT:
+  severity: INFO
+  surface: [UI]
+  variables: [email]
+  en: "The account is saved, but the email to {email} could not be sent. Use Reset password to send it again."
+  hi: ""
+
+UI_USERS_SAVED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Changes saved."
+  hi: ""
+
+UI_USERS_CREATED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "User created."
+  hi: ""
+
+UI_USERS_LOCKED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Locked"
+  hi: ""
+
+UI_USERS_TEMPORARY_PASSWORD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Temporary password"
+  hi: ""
+
+UI_USERS_LOAD_FAILED:
+  severity: INFO
+  surface: [UI]
+  variables: [reason]
+  en: "The user list could not be loaded: {reason}"
+  hi: ""
+
+UI_USERS_MENU:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Users"
+  hi: ""
+
+UI_USERS_MENU_FULL:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "User Management"
+  hi: ""
+
+UI_USERS_MENU_USERS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Users and access"
+  hi: ""
+
+UI_USERS_MENU_SIGN_INS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Sign-in log"
+  hi: ""
+
+UI_USERS_MENU_ACTIVITY:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Activity report"
+  hi: ""
+
+UI_USERS_MENU_DOMAINS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Allowed email domains"
+  hi: ""
+
+UI_PASSWORD_CHANGE_EYEBROW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "First sign-in"
+  hi: ""
+
+UI_PASSWORD_CHANGE_TITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Choose your own password"
+  hi: ""
+
+UI_PASSWORD_CHANGE_SUBTITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The password you were emailed works once. Choose a new one to continue."
+  hi: ""
+
+UI_PASSWORD_CHANGE_NEW:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "New password"
+  hi: ""
+
+UI_PASSWORD_CHANGE_AGAIN:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "New password again"
+  hi: ""
+
+UI_PASSWORD_CHANGE_SAVE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Save new password"
+  hi: ""
+
+UI_PASSWORD_CHANGE_SAVING:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Saving…"
+  hi: ""
+
+UI_PASSWORD_CHANGE_DIFFERENT:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The two passwords are not the same."
+  hi: ""
+
+UI_PASSWORD_CHANGE_FAILED:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "The password could not be changed. Sign in again."
+  hi: ""

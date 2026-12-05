@@ -277,6 +277,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_laa_username_bank
 CREATE INDEX IF NOT EXISTS ix_laa_bank_id
     ON platform.local_auth_accounts (bank_id);
 ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_data_from DATE;
+ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS password_expires_at TIMESTAMPTZ;
 ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_data_to DATE;
 ALTER TABLE platform.local_auth_accounts ADD COLUMN IF NOT EXISTS engagement_ends_on DATE;
 CREATE TABLE IF NOT EXISTS platform.user_access_events (

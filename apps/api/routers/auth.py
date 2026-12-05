@@ -37,6 +37,7 @@ from shared.auth.exceptions import (
     SessionExpiredError,
 )
 from shared.auth.session_token import IssuedSession, SessionClaims, SessionTokenService
+from shared.config.config_service import config_service
 from shared.messages import get_message
 
 log = structlog.get_logger()
@@ -189,6 +190,55 @@ async def _is_revoked(request: Request, session_id: str) -> bool:
 # Routes
 # --------------------------------------------------------------------------- #
 
+def next_step(outcome: LoginOutcome) -> str:
+    if outcome == LoginOutcome.PASSWORD_CHANGE_REQUIRED:
+        return "password_change"
+    return "mfa_code" if outcome == LoginOutcome.MFA_REQUIRED else "mfa_enrollment"
+
+
+class PasswordChangeRequest(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    current_password: str = Field(..., min_length=1, max_length=1024)
+    new_password: str = Field(..., min_length=1, max_length=1024)
+
+
+class PasswordChangeResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    requires: str                # "mfa_code" | "mfa_enrollment"
+
+
+_PASSWORD_PROBLEMS = {"LENGTH": "API_PASSWORD_TOO_SHORT", "SAME_AS_OLD": "API_PASSWORD_SAME_AS_OLD",
+                      "CONTAINS_NAME": "API_PASSWORD_CONTAINS_NAME", "TOO_SIMPLE": "API_PASSWORD_TOO_SIMPLE"}
+
+
+async def _password_min_length() -> int:
+    try:
+        return max(8, int(await config_service.get("auth.password_min_length")))
+    except Exception:  # noqa: BLE001 - not configured
+        return 12
+
+
+@router_v1.post("/password/change", response_model=PasswordChangeResponse)
+async def change_password(
+    body: PasswordChangeRequest,
+    request: Request,
+    session_service: SessionTokenService = Depends(get_session_service),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> PasswordChangeResponse:
+    """First sign-in with a temporary password: only a password-verified, not yet authenticated session gets here."""
+    claims = _claims_from_cookie(request, session_service, require_mfa=False)
+    minimum = await _password_min_length()
+    try:
+        outcome = await auth_service.change_password(claims, body.current_password, body.new_password,
+                                                     min_length=minimum)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=get_message(_PASSWORD_PROBLEMS[str(exc)], min_length=minimum)
+                            if str(exc) == "LENGTH" else get_message(_PASSWORD_PROBLEMS[str(exc)])) from None
+    except (AuthenticationError, InvalidSessionError):
+        raise HTTPException(status_code=401, detail=get_message("API_INVALID_CREDENTIALS")) from None
+    return PasswordChangeResponse(requires=next_step(outcome))
+
+
 @router_v1.post("/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
@@ -221,7 +271,7 @@ async def login(
             requires="none",
             csrf_token=result.interim_session.csrf_token,
         )
-    requires = "mfa_code" if result.outcome == LoginOutcome.MFA_REQUIRED else "mfa_enrollment"
+    requires = next_step(result.outcome)
     return LoginResponse(
         outcome=result.outcome.value,
         requires=requires,

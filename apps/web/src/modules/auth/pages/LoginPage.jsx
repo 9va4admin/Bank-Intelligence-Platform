@@ -22,11 +22,11 @@ import { msg } from '../../../shared/messages'
 
 /* ── API helper ──────────────────────────────────────────── */
 
-async function postJSON(path, body) {
+async function postJSON(path, body, headers = {}) {
   const res = await fetch(path, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: body ? JSON.stringify(body) : undefined,
   })
   let data = null
@@ -165,6 +165,8 @@ export default function LoginPage() {
   const [enrol, setEnrol]   = useState(null)       // { secret, otpauth_uri }
   const [error, setError]   = useState('')
   const [busy, setBusy]     = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [againPassword, setAgainPassword] = useState('')
 
   // Cycling hero stat
   const [statIdx, setStatIdx]       = useState(0)
@@ -195,6 +197,7 @@ export default function LoginPage() {
       if (data.csrf_token) sessionStorage.setItem('astra-csrf', data.csrf_token)
       if (data.outcome === 'DEV_BYPASS') { finish(data) }
       else if (data.outcome === 'MFA_REQUIRED') { setCode(''); setStep('verify') }
+      else if (data.outcome === 'PASSWORD_CHANGE_REQUIRED') { setStep('change') }
       else { beginEnrol() }
       return
     }
@@ -202,6 +205,25 @@ export default function LoginPage() {
       setError(msg('UI_LOGINPAGE_ACCOUNT_LOCKED_AFTER_REPEATED_FAILUR'))
     else
       setError(msg('UI_LOGINPAGE_INVALID_USERNAME_OR_PASSWORD'))
+  }
+
+  // A temporary password must be replaced before the authenticator step; the server refuses anything else until then.
+  async function submitNewPassword(e) {
+    e.preventDefault()
+    if (newPassword !== againPassword) { setError(msg('UI_PASSWORD_CHANGE_DIFFERENT')); return }
+    setError(''); setBusy(true)
+    const { ok, data } = await postJSON('/v1/auth/password/change',
+      { current_password: password, new_password: newPassword },
+      { 'X-CSRF-Token': sessionStorage.getItem('astra-csrf') || '' })
+    setBusy(false)
+    if (!ok) {
+      const reason = typeof data?.detail === 'string' ? data.detail : data?.message
+      setError(reason || msg('UI_PASSWORD_CHANGE_FAILED'))
+      return
+    }
+    setPassword(''); setNewPassword(''); setAgainPassword('')
+    if (data.requires === 'mfa_code') { setCode(''); setStep('verify') }
+    else beginEnrol()
   }
 
   async function beginEnrol() {
@@ -258,12 +280,13 @@ export default function LoginPage() {
 
   /* ── Step eyebrow / title / subtitle ─────────────────── */
 
-  const EYE   = { password: 'Operator Access',   verify: 'Two-Factor Auth',        enrol: 'First Login Setup' }
-  const TITLE = { password: 'Sign in',            verify: 'Enter your code',        enrol: 'Set up authenticator' }
+  const EYE   = { password: 'Operator Access',   verify: 'Two-Factor Auth',        enrol: 'First Login Setup', change: msg('UI_PASSWORD_CHANGE_EYEBROW') }
+  const TITLE = { password: 'Sign in',            verify: 'Enter your code',        enrol: 'Set up authenticator', change: msg('UI_PASSWORD_CHANGE_TITLE') }
   const SUB   = {
     password: 'Use your ASTRA credentials issued by your bank IT admin.',
     verify:   'Open your authenticator and enter the current 6-digit code.',
     enrol:    'MFA is mandatory for all ASTRA operators. Scan the QR code with Authy or Google Authenticator.',
+    change:   msg('UI_PASSWORD_CHANGE_SUBTITLE'),
   }
 
   /* ── Render ───────────────────────────────────────────── */
@@ -448,6 +471,25 @@ export default function LoginPage() {
                   </div>
                   <button type="submit" className="lp-btn" disabled={busy}>
                     {busy ? msg('UI_LOGINPAGE_SIGNING_IN') : msg('UI_LOGINPAGE_SIGN_IN')}
+                  </button>
+                </form>
+              )}
+
+              {/* ── Step: first sign-in, new password ──── */}
+              {step === 'change' && (
+                <form onSubmit={submitNewPassword}>
+                  <div style={{ marginBottom:16 }}>
+                    <label htmlFor="new-password" style={{ display:'block', fontSize:11.5, fontWeight:500, color:'rgba(255,255,255,0.38)', marginBottom:7 }}>{msg('UI_PASSWORD_CHANGE_NEW')}</label>
+                    <input id="new-password" className="lp-input" type="password" autoFocus required autoComplete="new-password"
+                      value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+                  </div>
+                  <div style={{ marginBottom:20 }}>
+                    <label htmlFor="again-password" style={{ display:'block', fontSize:11.5, fontWeight:500, color:'rgba(255,255,255,0.38)', marginBottom:7 }}>{msg('UI_PASSWORD_CHANGE_AGAIN')}</label>
+                    <input id="again-password" className="lp-input" type="password" required autoComplete="new-password"
+                      value={againPassword} onChange={e => setAgainPassword(e.target.value)} />
+                  </div>
+                  <button type="submit" className="lp-btn" disabled={busy}>
+                    {busy ? msg('UI_PASSWORD_CHANGE_SAVING') : msg('UI_PASSWORD_CHANGE_SAVE')}
                   </button>
                 </form>
               )}

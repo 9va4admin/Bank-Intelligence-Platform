@@ -30,6 +30,22 @@ class YugabyteDBAccountEnrollmentStore:
             )
         return bool(val) if val is not None else False
 
+    async def must_change_password(self, user_id: str) -> bool:
+        async with self._pool.acquire() as conn:
+            return bool(await conn.fetchval(
+                "SELECT must_change_password FROM platform.local_auth_accounts WHERE user_id = $1", user_id))
+
+    async def password_hash(self, user_id: str) -> str:
+        async with self._pool.acquire() as conn:
+            return await conn.fetchval(
+                "SELECT password_hash FROM platform.local_auth_accounts WHERE user_id = $1", user_id) or ""
+
+    async def set_password(self, user_id: str, password_hash: str) -> None:
+        async with self._pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE platform.local_auth_accounts SET password_hash = $2, must_change_password = FALSE, "
+                "password_expires_at = NULL WHERE user_id = $1", user_id, password_hash)
+
     async def set_totp_enrolled(self, user_id: str, enrolled: bool) -> None:
         async with self._pool.acquire() as conn:
             await conn.execute(

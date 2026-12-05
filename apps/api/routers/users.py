@@ -23,6 +23,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
+import secrets
 import struct
 import time
 from datetime import date, datetime, timezone
@@ -33,8 +35,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from apps.api.dependencies import require_user_context
-from shared.audit import request_origin
+from shared.user_management.sessions import end_all_sessions
+from shared.auth.connectors.local import LocalAuthConnector
+from shared.config.config_service import config_service
 from shared.messages import get_message
+from shared.user_management import mail as user_mail
+from shared.user_management import service as user_service
 from shared.auth.rbac import UserContext
 
 log = structlog.get_logger()
@@ -68,6 +74,71 @@ def _check_branches(role: str, branch_ids: list) -> None:
 
 _VALID_BANK_TYPES = {"SB", "SMB"}
 _VALID_PERMISSION_LEVELS = {"ADMIN", "EDIT", "READ_ONLY"}
+
+
+# ---------------------------------------------------------------------------
+# Bank settings used by user management
+# ---------------------------------------------------------------------------
+
+def parse_domains(value: Any) -> list:
+    try:
+        found = json.loads(value) if isinstance(value, str) else value
+    except ValueError:
+        return []
+    return [str(d) for d in found] if isinstance(found, list) else []
+
+
+async def allowed_domains(bank_id: str) -> list:
+    try:
+        return parse_domains((await config_service.get_cts_config(bank_id)).get("allowed_email_domains"))
+    except Exception as exc:  # noqa: BLE001 - cannot tell: register nobody
+        log.warning("user.allowed_domains_unavailable", bank_id=bank_id, error=type(exc).__name__)
+        return []
+
+
+async def temporary_password_hours() -> int:
+    try:
+        return max(1, int(await config_service.get("auth.temp_password_valid_hours")))
+    except Exception:  # noqa: BLE001 - not configured
+        return 24
+
+
+def signs_in_with_local_password(request: Request, bank_type: str, branch_code: Optional[str]) -> bool:
+    """False when the bank's own directory (SAML / LDAP) checks this user's password."""
+    factory = getattr(request.app.state, "connector_factory", None)
+    if factory is None:
+        return True
+    connector = factory.get_connector("smb" if bank_type == "SMB" else "sb", branch_code or "general")
+    return isinstance(connector, LocalAuthConnector)
+
+
+async def _db_create_directory_user(pool: Any, user_id: str, user: dict, created_by: str) -> None:
+    """The directory holds the password: the stored hash is a marker no password can match."""
+    domains = await allowed_domains(user["bank_id"])
+    user_service.require_allowed_email(user["email"], domains)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "INSERT INTO platform.local_auth_accounts (user_id, bank_id, entity_type, entity_id, username, "
+            "display_name, password_hash, role, permission_level, bank_type, pu_ids, branch_ids, is_active, email, "
+            "engagement_data_from, engagement_data_to, engagement_ends_on) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, TRUE, $5, $13, $14, $15)",
+            user_id, user["bank_id"], "smb" if user["bank_type"] == "SMB" else "sb",
+            user.get("branch_code") or "general", user["email"].strip().lower(), user["display_name"],
+            f"SAML_MANAGED:{secrets.token_hex(16)}", user["role"], user["permission_level"], user["bank_type"],
+            [] if user["pu_id"] in ("ALL", "") else [user["pu_id"]], list(user.get("branch_ids") or []),
+            user.get("engagement_from"), user.get("engagement_to"), user.get("engagement_ends_on"))
+        await user_service.record_access(conn, user["bank_id"], user_id, "CREATED;role=" + user["role"], created_by)
+
+
+async def require_sender(bank_id: str):
+    try:
+        send = await user_mail.build_sender(config_service, bank_id)
+    except Exception as exc:  # noqa: BLE001
+        log.error("user.email_settings_invalid", bank_id=bank_id, error=type(exc).__name__)
+        send = None
+    if send is None:
+        raise HTTPException(status_code=503, detail=get_message("API_USER_EMAIL_NOT_SET_UP"))
+    return send
 
 
 # ---------------------------------------------------------------------------
@@ -146,6 +217,27 @@ class UserResponse(BaseModel):
     engagement_from: Optional[date] = None
     engagement_to: Optional[date] = None
     engagement_ends_on: Optional[date] = None
+    must_change_password: bool = False           # still on the emailed temporary password
+    is_locked: bool = False                      # too many wrong passwords
+    invitation_sent: Optional[bool] = None       # on create: whether the temporary password went out
+
+
+class PasswordResetResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    invitation_sent: bool
+
+
+class UserHistoryItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    at: datetime
+    what: str
+    by: Optional[str] = None
+    ip_address: Optional[str] = None
+
+
+class UserHistoryResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    items: list[UserHistoryItem]
 
 
 class UserListResponse(BaseModel):
@@ -278,7 +370,9 @@ _TOTP_SECRETS: dict[str, str] = {}
 
 
 def _to_response(u: dict) -> UserResponse:
-    data = {k: u.get(k) if k.startswith("engagement_") else u[k] for k in UserResponse.model_fields if k != "branch_ids"}
+    optional = {"must_change_password": False, "is_locked": False, "invitation_sent": None}
+    data = {k: u.get(k) if k.startswith("engagement_") else u.get(k, optional[k]) if k in optional else u[k]
+            for k in UserResponse.model_fields if k != "branch_ids"}
     data["branch_ids"] = list(u.get("branch_ids") or [])          # older records have none: central staff
     return UserResponse(**data)
 
@@ -298,7 +392,9 @@ def _row_to_user_dict(row: dict) -> dict:
         "display_name": row.get("display_name") or email,
         "role": row["role"],
         "bank_type": "SMB" if entity_type == "smb" else "SB",
-        "permission_level": "EDIT",   # not stored in this schema
+        "permission_level": row.get("permission_level") if row.get("permission_level") in _VALID_PERMISSION_LEVELS else "READ_ONLY",
+        "must_change_password": bool(row.get("must_change_password")),
+        "is_locked": float(row.get("locked_until") or 0) > time.time(),
         "pu_id": pu_ids[0] if pu_ids else "ALL",
         "branch_ids": list(row.get("branch_ids") or []),
         "bank_id": row["bank_id"],
@@ -333,17 +429,11 @@ def _describe_change(before: dict, after: dict) -> str:
     return "; ".join(parts)
 
 
-async def _record_access(conn: Any, bank_id: str, user_id: str, change: str, changed_by: str) -> None:
-    await conn.execute(
-        "INSERT INTO platform.user_access_events (bank_id, user_id, change, changed_by) VALUES ($1, $2, $3, $4)",
-        bank_id, user_id, change, changed_by)
-
-
 async def _db_fetch_user(pool: Any, user_id: str, bank_id: str) -> Optional[dict]:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT user_id, bank_id, entity_type, entity_id, username, display_name,
+            SELECT permission_level, must_change_password, locked_until, user_id, bank_id, entity_type, entity_id, username, display_name,
                    role, pu_ids, branch_ids, is_active, totp_enrolled,
                    created_at, last_login_at, email, engagement_data_from, engagement_data_to, engagement_ends_on
             FROM platform.local_auth_accounts
@@ -381,7 +471,7 @@ async def _db_fetch_users(
         )
         rows = await conn.fetch(
             f"""
-            SELECT user_id, bank_id, entity_type, entity_id, username, display_name,
+            SELECT permission_level, must_change_password, locked_until, user_id, bank_id, entity_type, entity_id, username, display_name,
                    role, pu_ids, branch_ids, is_active, totp_enrolled,
                    created_at, last_login_at, email, engagement_data_from, engagement_data_to, engagement_ends_on
             FROM platform.local_auth_accounts
@@ -392,56 +482,6 @@ async def _db_fetch_users(
             *params, limit, offset,
         )
         return [_row_to_user_dict(dict(r)) for r in rows], total
-
-
-async def _db_email_exists(pool: Any, bank_id: str, email: str) -> bool:
-    async with pool.acquire() as conn:
-        count = await conn.fetchval(
-            "SELECT COUNT(*) FROM platform.local_auth_accounts "
-            "WHERE bank_id = $1 AND (email = $2 OR username = $2)",
-            bank_id, email,
-        )
-        return (count or 0) > 0
-
-
-async def _db_create_user(pool: Any, user_data: dict) -> dict:
-    """Insert a new local_auth_accounts row. Uses sentinel password_hash for SAML-managed users."""
-    import secrets as _secrets
-    entity_type = "smb" if user_data["bank_type"] == "SMB" else "sb"
-    pu_ids = (
-        [user_data["pu_id"]] if user_data["pu_id"] != "ALL" else []
-    )
-    # Sentinel hash — this user authenticates via SAML, not local password
-    password_hash = f"SAML_MANAGED:{_secrets.token_hex(16)}"
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO platform.local_auth_accounts
-            (user_id, bank_id, entity_type, entity_id, username, display_name,
-             password_hash, role, pu_ids, branch_ids, is_active, email, created_at,
-             engagement_data_from, engagement_data_to, engagement_ends_on)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-            """,
-            user_data["user_id"],
-            user_data["bank_id"],
-            entity_type,
-            user_data.get("branch_code") or "general",
-            user_data["email"],
-            user_data["display_name"],
-            password_hash,
-            user_data["role"],
-            pu_ids,
-            list(user_data.get("branch_ids") or []),
-            True,
-            user_data["email"],
-            user_data["created_at"],
-            user_data.get("engagement_from"),
-            user_data.get("engagement_to"),
-            user_data.get("engagement_ends_on"),
-        )
-        await _record_access(conn, user_data["bank_id"], user_data["user_id"],
-                             "CREATED;role=" + user_data["role"], user_data["created_by"])
-    return user_data
 
 
 async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict, changed_by: str) -> Optional[dict]:
@@ -461,7 +501,7 @@ async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict, 
         set_clauses.append(f"pu_ids = ${idx}")
         params.append([pu] if pu != "ALL" else [])
         idx += 1
-    for key, column in (("role", "role"), ("is_active", "is_active"), ("display_name", "display_name"),
+    for key, column in (("role", "role"), ("display_name", "display_name"), ("permission_level", "permission_level"),
                         ("branch_ids", "branch_ids"), ("engagement_from", "engagement_data_from"),
                         ("engagement_to", "engagement_data_to"), ("engagement_ends_on", "engagement_ends_on")):
         if key in updates and updates[key] is not None:
@@ -482,18 +522,8 @@ async def _db_update_user(pool: Any, user_id: str, bank_id: str, updates: dict, 
     change = _describe_change(before, after) if after else ""
     if change:
         async with pool.acquire() as conn:
-            await _record_access(conn, bank_id, user_id, "UPDATED;" + change, changed_by)
+            await user_service.record_access(conn, bank_id, user_id, "UPDATED;" + change, changed_by)
     return after
-
-
-async def _db_deactivate_user(pool: Any, user_id: str, bank_id: str, changed_by: str) -> None:
-    async with pool.acquire() as conn:
-        await conn.execute(
-            "UPDATE platform.local_auth_accounts SET is_active = FALSE "
-            "WHERE user_id = $1 AND bank_id = $2",
-            user_id, bank_id,
-        )
-        await _record_access(conn, bank_id, user_id, "DEACTIVATED", changed_by)
 
 
 async def _db_set_totp_enrolled(pool: Any, user_id: str, bank_id: str, enrolled: bool) -> None:
@@ -566,31 +596,16 @@ async def create_user(
     user_id = f"usr-{str(uuid.uuid4())[:8]}"
     now = datetime.now(timezone.utc)
 
-    if pool is not None:
-        if await _db_email_exists(pool, admin["bank_id"], body.email):
-            raise HTTPException(status_code=409, detail=get_message("API_USER_WITH_THIS_EMAIL_ALREADY"))
-        new_user = {
-            "user_id": user_id,
-            "email": body.email,
-            "display_name": body.display_name,
-            "role": body.role,
-            "bank_type": body.bank_type,
-            "permission_level": body.permission_level,
-            "pu_id": body.pu_id,
-            "branch_ids": list(body.branch_ids),
-            "bank_id": admin["bank_id"],
-            "is_active": True,
-            "totp_enabled": False,
-            "employee_id": body.employee_id,
-            "branch_code": body.branch_code,
-            "created_at": now,
-            "last_login_at": None,
-            "engagement_from": body.engagement_from,
-            "engagement_to": body.engagement_to,
-            "engagement_ends_on": body.engagement_ends_on,
-            "created_by": admin["user_id"],
-        }
-        await _db_create_user(pool, new_user)
+    if pool is not None and not signs_in_with_local_password(request, body.bank_type, body.branch_code):
+        await _db_create_directory_user(pool, user_id, {**body.model_dump(), "bank_id": admin["bank_id"]},
+                                        admin["user_id"])
+        new_user = await _db_fetch_user(pool, user_id, admin["bank_id"])
+    elif pool is not None:
+        send = await require_sender(admin["bank_id"])
+        new_id, sent = await user_service.create_account(
+            pool, {**body.model_dump(), "bank_id": admin["bank_id"]}, domains=await allowed_domains(admin["bank_id"]),
+            valid_hours=await temporary_password_hours(), send=send, created_by=admin["user_id"])
+        new_user = {**await _db_fetch_user(pool, new_id, admin["bank_id"]), "invitation_sent": sent}
     else:
         if any(u["email"] == body.email for u in _MOCK_USERS.values()):
             raise HTTPException(status_code=409, detail=get_message("API_USER_WITH_THIS_EMAIL_ALREADY"))
@@ -681,8 +696,8 @@ async def update_user(
         updates = {
             k: v for k, v in {
                 "role": body.role,
+                "permission_level": body.permission_level,
                 "pu_id": body.pu_id,
-                "is_active": body.is_active,
                 "display_name": body.display_name,
                 "branch_ids": body.branch_ids,
                 "engagement_from": body.engagement_from,
@@ -690,6 +705,9 @@ async def update_user(
                 "engagement_ends_on": body.engagement_ends_on,
             }.items() if v is not None
         }
+        if body.is_active is not None:
+            await user_service.set_active(pool, getattr(request.app.state, "redis_cts", None), bank_id=admin["bank_id"],
+                                          user_id=user_id, active=body.is_active, changed_by=admin["user_id"])
         u = await _db_update_user(pool, user_id, admin["bank_id"], updates, admin["user_id"])
     else:
         raw = _MOCK_USERS.get(user_id)
@@ -735,7 +753,8 @@ async def deactivate_user(
     if user_id == admin["user_id"]:
         raise HTTPException(status_code=400, detail=get_message("API_CANNOT_DEACTIVATE_YOUR_OWN_ACCOUNT"))
     if pool is not None:
-        await _db_deactivate_user(pool, user_id, admin["bank_id"], admin["user_id"])
+        await user_service.set_active(pool, getattr(request.app.state, "redis_cts", None), bank_id=admin["bank_id"],
+                                      user_id=user_id, active=False, changed_by=admin["user_id"])
     else:
         _MOCK_USERS[user_id]["is_active"] = False
     log.info("user.deactivated", user_id=user_id, bank_id=admin["bank_id"])
@@ -820,7 +839,7 @@ async def totp_reset(
     if pool is not None:
         await _db_set_totp_enrolled(pool, user_id, admin["bank_id"], False)
         async with pool.acquire() as conn:
-            await _record_access(conn, admin["bank_id"], user_id, "MFA_RESET", admin["user_id"])
+            await user_service.record_access(conn, admin["bank_id"], user_id, "MFA_RESET", admin["user_id"])
     else:
         _MOCK_USERS[user_id]["totp_enabled"] = False
     _TOTP_SECRETS.pop(user_id, None)
@@ -948,36 +967,6 @@ async def list_user_sessions(
     return sessions
 
 
-async def end_all_sessions(pool: Any, store: Any, *, bank_id: str, user_id: str, username: Optional[str],
-                           bank_type: str) -> int:
-    """Ends every live session of a user. The sign-in check reads the revocation list, not user_sessions, so each
-    session has to be written there as well - marking user_sessions alone left the user signed in."""
-    ip_address, user_agent = request_origin.origin()
-    async with pool.acquire() as conn:
-        ended = await conn.fetch(
-            "UPDATE platform.user_sessions SET revoked_at = NOW(), revoke_reason = 'ADMIN_REVOKE' "
-            "WHERE user_id = $1 AND bank_id = $2 AND revoked_at IS NULL AND expires_at > NOW() "
-            "RETURNING session_id, expires_at", user_id, bank_id)
-        for row in ended:
-            await conn.execute(
-                "INSERT INTO cts.revoked_sessions (session_id, bank_id, user_id, revoked_at, expires_at) "
-                "VALUES ($1, $2, $3, now(), $4) ON CONFLICT (session_id) DO NOTHING",
-                row["session_id"], bank_id, user_id, row["expires_at"])
-        if ended:
-            await conn.execute(
-                "INSERT INTO platform.login_events (bank_id, bank_type, user_id, username, event_type, ip_address, "
-                "user_agent) VALUES ($1, $2, $3, $4, 'FORCE_LOGOUT', $5, $6)",
-                bank_id, bank_type, user_id, username, ip_address or None, user_agent or None)
-    if store is not None:
-        for row in ended:
-            try:
-                ttl = max(1, int(row["expires_at"].timestamp() - time.time()))
-                await store.setex(f"revoked:session:{row['session_id']}", ttl, "1")
-            except Exception as exc:  # noqa: BLE001
-                log.error("user.force_logout.redis_failed", user_id=user_id, error=type(exc).__name__)
-    return len(ended)
-
-
 @router_v1.delete("/v1/admin/users/{user_id}/sessions", status_code=204)
 async def force_logout_user(
     request: Request,
@@ -1002,3 +991,31 @@ async def force_logout_user(
         except Exception:
             pass
     log.info("user.force_logout", user_id=user_id, by=admin["user_id"], bank_id=admin["bank_id"])
+
+
+# ---------------------------------------------------------------------------
+# Routes — password reset and history
+# ---------------------------------------------------------------------------
+
+@router_v1.post("/v1/admin/users/{user_id}/password-reset", response_model=PasswordResetResponse)
+async def reset_password(
+    request: Request, user_id: str, admin: dict = Depends(require_it_admin),
+) -> PasswordResetResponse:
+    pool = getattr(request.app.state, "db_pool_cts", None)
+    if pool is None:
+        raise HTTPException(status_code=503, detail=get_message("API_USER_EMAIL_NOT_SET_UP"))
+    send = await require_sender(admin["bank_id"])
+    sent = await user_service.reset_password(
+        pool, getattr(request.app.state, "redis_cts", None), bank_id=admin["bank_id"], user_id=user_id,
+        domains=await allowed_domains(admin["bank_id"]), valid_hours=await temporary_password_hours(), send=send,
+        reset_by=admin["user_id"])
+    return PasswordResetResponse(invitation_sent=sent)
+
+
+@router_v1.get("/v1/admin/users/{user_id}/history", response_model=UserHistoryResponse)
+async def user_history(
+    request: Request, user_id: str, admin: dict = Depends(require_it_admin),
+) -> UserHistoryResponse:
+    pool = getattr(request.app.state, "db_pool_cts", None)
+    items = [] if pool is None else await user_service.history(pool, bank_id=admin["bank_id"], user_id=user_id)
+    return UserHistoryResponse(items=[UserHistoryItem(**i) for i in items])
