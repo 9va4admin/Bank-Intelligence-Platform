@@ -60,6 +60,12 @@ _ALLOCATION_PREFIXES = ("cts.allocation_", "cts.hybrid_auto_assign", "cts.bucket
                         "cts.outward_session", "cts.outward_cutoff", "cts.outward_maker", "cts.outward_branch_first",
                         "cts.outward_checker", "cts.outward_high_value", "cts.outward_bucket", "cts.custody_")
 
+# Settings user management and the reports read from get_cts_config by their short names.
+_READ_BY_SHORT_NAME = (
+    "cts.allowed_email_domains", "cts.activity_report_compliance_access", "cts.outward_session_timezone",
+    "cts.report_near_miss_minutes", "cts.human_review_fraud_threshold", "cts.custody_branch_hold_days",
+    "cts.pps_mandatory_threshold")
+
 _LAYER3_DEFAULTS: dict[str, Any] = {
     # Encryption at rest (docs/design/encryption-blueprint.md). References only - never a key.
     "security.encryption.key_provider": "astra_default",   # astra_default | bank_vault
@@ -589,10 +595,12 @@ class ConfigService:
             "cts.signature_min_match_score",
         ]
         alloc_keys = [k for k in _LAYER3_DEFAULTS if k.startswith(_ALLOCATION_PREFIXES)]
-        results = await asyncio.gather(*[self.get(k) for k in keys + alloc_keys])
-        out = dict(zip(keys + alloc_keys, results))
-        # Allocation code (queue router, review consumer) reads bare names; the dotted keys above stay as they were.
-        for k in alloc_keys:
+        named = [k for k in _READ_BY_SHORT_NAME if k not in keys and k not in alloc_keys]
+        results = await asyncio.gather(*[self.get(k) for k in keys + alloc_keys + named])
+        out = dict(zip(keys + alloc_keys + named, results))
+        # Some callers read bare names; the dotted keys above stay as they were. A name that is not returned here
+        # is silently the caller's own default, whatever the bank has set.
+        for k in alloc_keys + list(_READ_BY_SHORT_NAME):
             out[k.removeprefix("cts.")] = out[k]
         return out
 
