@@ -8,6 +8,7 @@ from typing import Any
 import structlog
 
 from modules.cts.vaults.account_vault import AccountVault
+from modules.cts.vaults.canceled_leaf_bloom import CanceledLeafBloom
 from modules.cts.vaults.cheque_leaf_vault import ChequeLeafVault
 from modules.cts.vaults.pps_vault import PPSVault
 from modules.cts.vaults.signature_vault import SignatureVault
@@ -34,7 +35,10 @@ async def wire_vault_upload(app: Any, config_service: Any) -> None:
 
     def factory(vault_class):
         def build(bank_id: str):
-            vault = vault_class(bank_id=bank_id, pepper=pepper, db_pool=db_pool)
+            extra = {}
+            if vault_class is ChequeLeafVault:   # an uploaded stop also goes to the quick filter the cheque check reads
+                extra["bloom_filter"] = CanceledLeafBloom(redis_client=redis, bank_id=bank_id)
+            vault = vault_class(bank_id=bank_id, pepper=pepper, db_pool=db_pool, **extra)
             vault.connect(redis_client=redis)
             return vault
         return build

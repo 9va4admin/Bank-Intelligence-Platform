@@ -77,6 +77,12 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
             history = (await client.get("/v1/cts/vault/upload/batches?limit=100")).json()
             assert set(batches) <= {i["batch_id"] for i in history["items"]}
 
+            unknown = (await client.post("/v1/cts/vault/upload/LEAF_STATUS", files={"file": (
+                "unknown.csv", f"action,account_number,cheque_number,new_status\nUPSERT,{account},999999,STOPPED\n",
+                "text/csv")})).json()
+            batches.append(unknown["batch_id"])
+            assert (unknown["status"], unknown["rows_processed"], unknown["rows_failed"]) == ("FAILED", 0, 1)
+
             bad = (await client.post("/v1/cts/vault/upload/PPS", files={"file": (
                 "bad.csv", f"action,account_number,cheque_number,cheque_date,amount,payee_name\nUPSERT,{account},1,not-a-date,1,X\n",
                 "text/csv")})).json()
@@ -127,6 +133,31 @@ async def test_without_the_hashing_secret_nothing_claims_to_be_stored():
     await wire_vault_upload(app, SimpleNamespace(get_secret=missing))
     assert app.state.cheque_leaf_vault_factory is None
     assert app.state.pps_vault_factory is None
+
+
+@pytest.mark.asyncio
+async def test_an_uploaded_stop_is_given_to_the_quick_filter():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from fastapi import FastAPI
+
+    from apps.api.vault_wiring import wire_vault_upload
+
+    async def secret(key):
+        return PEPPER
+
+    redis = MagicMock(execute_command=AsyncMock(), hset=AsyncMock())
+    conn = MagicMock(fetchrow=AsyncMock(return_value={"id": 1, "status": "ACTIVE"}), execute=AsyncMock())
+    conn.transaction.return_value = MagicMock(__aenter__=AsyncMock(), __aexit__=AsyncMock(return_value=False))
+    pool = MagicMock()
+    pool.acquire.return_value = MagicMock(__aenter__=AsyncMock(return_value=conn),
+                                          __aexit__=AsyncMock(return_value=False))
+    app = FastAPI()
+    app.state.db_pool_cts, app.state.redis_cts = pool, redis
+    await wire_vault_upload(app, SimpleNamespace(get_secret=secret))
+    vault = app.state.cheque_leaf_vault_factory(BANK)
+    assert await vault.set_leaf_status("12345678", "000007", "STOPPED", "UPSERT", "tester")
+    redis.execute_command.assert_any_await("BF.ADD", f"bloom:canceled:{BANK}", "000007")
 
 
 def test_the_api_connects_vault_upload_at_startup():

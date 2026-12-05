@@ -395,8 +395,8 @@ class TestLeafStatusUpload:
         leaf.set_leaf_status.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_leaf_not_found_on_update_only_not_an_error(self):
-        """set_leaf_status returns False when leaf not found — row is processed, not failed."""
+    async def test_a_leaf_change_that_saves_nothing_is_a_failed_row(self):
+        """set_leaf_status returns False when nothing was saved (unknown cheque, or status may not change)."""
         leaf = _mock_leaf_vault()
         leaf.set_leaf_status = AsyncMock(return_value=False)
         proc = _make_processor(cheque_leaf_vault=leaf)
@@ -405,8 +405,9 @@ class TestLeafStatusUpload:
             "UPDATE_ONLY,00112233445566,999999,CANCELLED",
         )
         result = await proc.process("LEAF_STATUS", csv_data, changed_by="user:ops1")
-        assert result.rows_failed == 0
-        assert result.rows_processed == 1
+        assert result.rows_failed == 1
+        assert result.rows_processed == 0
+        assert "999999" in result.errors[0]["error"]
 
     @pytest.mark.asyncio
     async def test_deactivate_forces_status_to_stopped(self):

@@ -383,13 +383,8 @@ class VaultUploadProcessor:
             effective_date=effective_date,
             upload_batch_id=batch_id,
         )
-        if not ok:
-            log.info(
-                "vault_upload_processor.leaf_status_skipped",
-                cheque_number=cheque_number,
-                action=action,
-                bank_id=self._bank_id,
-            )
+        if not ok:   # nothing was saved: unknown cheque, or its present status does not allow the change
+            raise ValueError(get_message("CTS_LEAF_STATUS_NOT_SAVED", cheque_number=cheque_number))
 
     async def _handle_account_detail_row(
         self, row: dict, action: str, changed_by: str, batch_id: str

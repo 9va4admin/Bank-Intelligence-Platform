@@ -668,15 +668,15 @@ class TestLeafStatusExactParameters:
         assert kw["changed_by"]      == "user:ops1"
 
     @pytest.mark.asyncio
-    async def test_update_only_leaf_not_found_is_processed_not_failed(self):
-        """Returns False → the leaf was not there. Not an error — just skipped."""
+    async def test_update_only_leaf_not_found_is_a_failed_row(self):
+        """Returns False → nothing was saved, and the bank must be told."""
         leaf = _leaf_vault(set_status_return=False)
         result = await _make(leaf=leaf).process(
             "LEAF_STATUS", _csv(LEAF_HDR, "UPDATE_ONLY,001,999999,CANCELLED"),
             changed_by="user:ops1",
         )
-        assert result.rows_processed == 1   # NOT a failure
-        assert result.rows_failed    == 0
+        assert result.rows_processed == 0
+        assert result.rows_failed    == 1
         leaf.set_leaf_status.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -729,8 +729,8 @@ class TestLeafStatusExactParameters:
         assert leaf.set_leaf_status.call_args.kwargs["reason"] == "Stolen in train"
 
     @pytest.mark.asyncio
-    async def test_3_rows_2_found_1_not_found_all_processed(self):
-        """set_leaf_status: True, False, True → rows_processed=3, rows_failed=0."""
+    async def test_3_rows_2_found_1_not_found_fails_only_that_row(self):
+        """set_leaf_status: True, False, True → rows_processed=2, rows_failed=1."""
         leaf = _leaf_vault()
         leaf.set_leaf_status = AsyncMock(side_effect=[True, False, True])
         result = await _make(leaf=leaf).process("LEAF_STATUS", _csv(
@@ -739,8 +739,9 @@ class TestLeafStatusExactParameters:
             "UPDATE_ONLY,002,000002,CANCELLED",
             "UPDATE_ONLY,003,000003,CANCELLED",
         ), changed_by="user:ops1")
-        assert result.rows_processed == 3
-        assert result.rows_failed    == 0
+        assert result.rows_processed == 2
+        assert result.rows_failed    == 1
+        assert result.errors[0]["row"] == 3
         assert leaf.set_leaf_status.await_count == 3
 
     @pytest.mark.asyncio

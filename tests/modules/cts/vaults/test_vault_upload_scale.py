@@ -285,20 +285,19 @@ class TestLeafStatusScale:
         assert elapsed < 120, f"LEAF_STATUS 1M took {elapsed:.1f}s"
 
     @pytest.mark.asyncio
-    async def test_1m_50pct_not_found_still_processed_not_failed(self):
+    async def test_1m_50pct_not_found_are_reported_as_failed(self):
         """
-        KEY INVARIANT: set_leaf_status() returning False = leaf not found in DB.
-        This is NOT a failure — the bank may send status files before cheque books sync.
-        500,000 'not found' rows → processed=1M, failed=0.
+        set_leaf_status() returning False = nothing saved. A status file sent before its cheque books are loaded
+        must show those rows as failed so the bank can send them again.
         """
         vault, _, ok_ctr, nf_ctr = _counting_leaf_vault(not_found_every=2)
         proc = VaultUploadProcessor("saraswat-coop", db_pool=None, cheque_leaf_vault=vault)
         r = await proc.process("LEAF_STATUS", _leaf_status_csv(1_000_000), "user:nilesh")
         assert r.rows_total     == 1_000_000
-        assert r.rows_processed == 1_000_000    # ALL processed — not-found is not an error
-        assert r.rows_failed    == 0
-        assert nf_ctr[0]        == 500_000      # exactly 500K not found
-        assert ok_ctr[0]        == 500_000      # 500K found and updated
+        assert r.rows_processed == 500_000
+        assert r.rows_failed    == 500_000
+        assert nf_ctr[0]        == 500_000
+        assert ok_ctr[0]        == 500_000
 
     @pytest.mark.asyncio
     async def test_1m_10pct_vault_exceptions_exact_counts(self):

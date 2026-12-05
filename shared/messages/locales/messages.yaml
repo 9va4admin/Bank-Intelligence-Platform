@@ -28262,6 +28262,13 @@ CTS_SERIES_START_MUST_BE_SERIES:
   en: "series_start ({series_start}) must be ≤ series_end ({series_end})"
   hi: ""
 
+CTS_LEAF_STATUS_NOT_SAVED:
+  severity: WARN
+  surface: [UI]
+  variables: [cheque_number]
+  en: "Not saved: cheque {cheque_number} is not in the vault, or its current status does not allow this change"
+  hi: ""
+
 CTS_CHEQUELEAFVAULT_NOT_CONFIGURED_IN_PR:
   severity: INFO
   surface: [UI]

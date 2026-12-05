@@ -238,7 +238,7 @@ class ChequeLeafVault:
         )
         if self._bloom is not None:
             try:
-                await self._bloom.add(account_number, cheque_number)
+                await self._bloom.add_serial(cheque_number)
             except Exception as exc:
                 log.warning("cheque_leaf_vault.bloom_add_failed",
                             cheque_number=cheque_number, error=str(exc))
@@ -473,7 +473,7 @@ class ChequeLeafVault:
         # Bloom filter for exception statuses
         if resolved_status in _BLOOM_STATUSES and self._bloom is not None:
             try:
-                await self._bloom.add(account_number, cheque_number)
+                await self._bloom.add_serial(cheque_number)
             except Exception as exc:
                 log.warning("cheque_leaf_vault.bloom_add_failed",
                             cheque_number=cheque_number, error=str(exc))
