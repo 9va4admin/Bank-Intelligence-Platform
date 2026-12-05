@@ -25,6 +25,7 @@ from apps.api.routers.cts_deps import (
     get_current_user_context,
     _SMB_REPORTS_MAX_ROWS,
 )
+from shared.audit.audit_event import AuditEvent, AuditEventType
 from shared.messages import get_message
 from shared.auth.rbac import BankType, UserContext
 
@@ -34,6 +35,17 @@ router_v1 = APIRouter(prefix="/v1/cts", tags=["CTS v1"])
 
 # Roles permitted to call GET /smb/ledgers
 _SMB_LEDGERS_ROLES = {"ops_manager", "bank_it_admin", "compliance_officer"}
+_SMB_CHANGE_ROLES = {"ops_manager", "bank_it_admin"}
+
+_SQL_SMB_ONE = """
+    SELECT sub_member_id, is_active, return_rate_threshold, soft_hold_threshold
+    FROM cts.sub_member_banks WHERE bank_id = $1 AND sub_member_id = $2
+"""
+_SQL_SMB_UPDATE = """
+    UPDATE cts.sub_member_banks
+       SET is_active = $3, return_rate_threshold = $4, soft_hold_threshold = $5, updated_at = NOW()
+     WHERE bank_id = $1 AND sub_member_id = $2
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +68,21 @@ class SMBRegistrationResponse(BaseModel):
     sub_member_id: str
     status: Literal["REGISTERED"]
     message: str
+
+
+class SMBUpdate(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    is_active: Optional[bool] = None
+    return_rate_threshold: Optional[float] = Field(default=None, ge=0, le=1)
+    soft_hold_threshold: Optional[float] = Field(default=None, ge=0, le=1)
+
+
+class SMBUpdateResponse(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    sub_member_id: str
+    is_active: bool
+    return_rate_threshold: float
+    soft_hold_threshold: float
 
 
 class SMBListItem(BaseModel):
@@ -318,7 +345,7 @@ async def _smb_forwarding_log(bank_id: str, sub_member_id: str, limit: int, db) 
 
 _SQL_SMB_TAKEN = """
     SELECT sub_member_id FROM cts.sub_member_banks
-    WHERE (bank_id = $1 AND micr_prefix = $2 AND is_active) OR sub_member_id = $3
+    WHERE (bank_id = $1 AND micr_prefix = $2) OR sub_member_id = $3
     LIMIT 1
 """
 
@@ -417,6 +444,53 @@ async def register_sub_member(
             get_message("API_SUB_MEMBER_BANK_REGISTERED_UNDER", sub_member_id=sub_member_id, bank_id=bank_id, micr_prefix=body.micr_prefix)
         ),
     )
+
+
+@router_v1.patch("/smb/{sub_member_id}", response_model=SMBUpdateResponse)
+async def update_sub_member(
+    sub_member_id: str,
+    request: Request,
+    body: SMBUpdate,
+    ctx: UserContext = Depends(get_current_user_context),
+) -> SMBUpdateResponse:
+    """Suspend, reactivate or change the return-rate limits of a sub-member. Sponsor bank managers and IT admins only."""
+    if ctx.bank_type != BankType.SB or ctx.role.value not in _SMB_CHANGE_ROLES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=get_message("API_SUB_MEMBER_CHANGE_NOT_ALLOWED"))
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=get_message("API_SUB_MEMBER_NOTHING_TO_CHANGE"))
+    db = getattr(request.app.state, "db_pool_cts", None)
+    if db is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("PLATFORM_DB_UNAVAILABLE"))
+    try:
+        row = await db.fetchrow(_SQL_SMB_ONE, ctx.bank_id, sub_member_id)
+        if row is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=get_message("API_SUB_MEMBER_NOT_FOUND"))
+        new = {k: changes.get(k, row[k]) for k in ("is_active", "return_rate_threshold", "soft_hold_threshold")}
+        new["return_rate_threshold"] = float(new["return_rate_threshold"])
+        new["soft_hold_threshold"] = float(new["soft_hold_threshold"])
+        if new["return_rate_threshold"] >= new["soft_hold_threshold"]:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=get_message("API_SOFT_HOLD_THRESHOLD_MUST_BE"))
+        await db.execute(_SQL_SMB_UPDATE, ctx.bank_id, sub_member_id, new["is_active"],
+                         new["return_rate_threshold"], new["soft_hold_threshold"])
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log.error("smb.update.db_failed", bank_id=ctx.bank_id, error=str(exc))
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=get_message("PLATFORM_DB_UNAVAILABLE")) from exc
+    _audit_change(request, ctx, sub_member_id, changes)
+    return SMBUpdateResponse(sub_member_id=sub_member_id, **new)
+
+
+def _audit_change(request: Request, ctx: UserContext, sub_member_id: str, changes: dict) -> None:
+    try:
+        immudb = getattr(request.app.state, "immudb_client", None)
+        if immudb:
+            immudb.write_event(AuditEvent(
+                event_type=AuditEventType.SUB_MEMBER_CHANGED, bank_id=ctx.bank_id,
+                payload={"sub_member_id": sub_member_id, "changed_by": ctx.user_id, **changes}).to_record())
+    except Exception as exc:  # noqa: BLE001 - the change is stored; the failed audit write must be seen
+        log.error("smb.audit_write_failed", bank_id=ctx.bank_id, error=str(exc))
 
 
 @router_v1.get("/smb/{sub_member_id}/ledger", response_model=SMBLedgerResponse)

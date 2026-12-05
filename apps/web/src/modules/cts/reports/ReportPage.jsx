@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import AppShell from '../../../shared/layout/AppShell'
 import { useTheme } from '../../../shared/theme/ThemeContext'
 import { useBankContext } from '../../../shared/context/BankContext'
@@ -10,7 +10,9 @@ const NO_FILTERS = { date_from: '', date_to: '', pu: '', branch: '', smb: '', pe
 
 function Report({ reportId, isDark }) {
   const { bankId } = useBankContext()
-  const [filters, setFilters] = useState(NO_FILTERS)
+  const [query] = useSearchParams()
+  // A link may open a report already narrowed to one sub-member.
+  const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, smb: query.get('smb') ?? '' }))
   const [cursor, setCursor] = useState('')
   const [result, setResult] = useState(null)
   const [masters, setMasters] = useState({ units: [], branches: [], subMembers: [] })

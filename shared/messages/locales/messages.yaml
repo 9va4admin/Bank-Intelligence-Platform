@@ -20451,6 +20451,69 @@ UI_SUBMEMBERBANKS_LIST_FAILED:
   en: "The list of sub-member banks could not be loaded."
   hi: ""
 
+API_SUB_MEMBER_CHANGE_NOT_ALLOWED:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Only an operations manager or bank IT admin of the sponsor bank can change a sub-member bank."
+  hi: ""
+
+API_SUB_MEMBER_NOT_FOUND:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Sub-member bank not found."
+  hi: ""
+
+API_SUB_MEMBER_NOTHING_TO_CHANGE:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "No change was given."
+  hi: ""
+
+UI_SUBMEMBERBANKS_CONFIRM_SUSPEND:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Confirm suspension"
+  hi: ""
+
+UI_SUBMEMBERBANKS_SUSPEND_NOTE:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Suspending stops inward cheques being forwarded to this bank."
+  hi: ""
+
+UI_SUBMEMBERBANKS_LIMIT_WARN:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Return rate warning (%)"
+  hi: ""
+
+UI_SUBMEMBERBANKS_LIMIT_HOLD:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Soft hold (%)"
+  hi: ""
+
+UI_SUBMEMBERBANKS_SAVE_LIMITS:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Save limits"
+  hi: ""
+
+UI_SUBMEMBERBANKS_CHANGE_FAILED:
+  severity: ERROR
+  surface: [UI]
+  variables: []
+  en: "The change was not saved."
+  hi: ""
+
 UI_SUBMEMBERBANKS_E_G_JNCB:
   severity: INFO
   surface: [UI]

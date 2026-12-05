@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import AppShell from '../../../shared/layout/AppShell'
 import { useTheme } from '../../../shared/theme/ThemeContext'
@@ -189,6 +190,76 @@ function OnboardModal({ isDark, onClose, isDemo, onRegistered }) {
 const RISK_COLORS_D = { LOW: 'bg-emerald-900/40 text-emerald-300 border-emerald-700/50', MEDIUM: 'bg-amber-900/40 text-amber-300 border-amber-700/50', HIGH: 'bg-red-900/40 text-red-300 border-red-700/50' }
 const RISK_COLORS_L = { LOW: 'bg-emerald-100 text-emerald-700 border-emerald-300', MEDIUM: 'bg-amber-100 text-amber-700 border-amber-300', HIGH: 'bg-red-100 text-red-700 border-red-300' }
 
+// Live actions on one sub-member. The server decides who may use them.
+function LiveActions({ smb, isDark, th, onChanged }) {
+  const [mode, setMode] = useState(null)   // null | 'suspend' | 'limits'
+  const [warn, setWarn] = useState('')
+  const [hold, setHold] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const plain = `px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40 ${isDark ? 'bg-white/5 text-slate-300 hover:bg-white/10' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`
+  const danger = `px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40 ${isDark ? 'bg-red-900/40 text-red-300 hover:bg-red-900/60' : 'bg-red-100 text-red-700 hover:bg-red-200'}`
+  const primary = `px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40 ${th.btn}`
+  const active = smb.status === 'ACTIVE'
+
+  const save = async (changes) => {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await fetch(`/v1/cts/smb/${encodeURIComponent(smb.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(changes),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : msg('UI_SUBMEMBERBANKS_CHANGE_FAILED'))
+      setMode(null)
+      onChanged(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const editLimits = () => {
+    setWarn(String(+(smb.return_rate_threshold * 100).toFixed(2)))
+    setHold(String(+(smb.soft_hold_threshold * 100).toFixed(2)))
+    setError('')
+    setMode('limits')
+  }
+  const percent = (label, value, set) => (
+    <label className={`flex items-center gap-2 text-xs ${th.muted}`}>{label}
+      <input aria-label={label} type="number" min={0} max={100} step="0.01" value={value} onChange={e => set(e.target.value)}
+        className={`w-24 rounded-lg border px-2 py-1 text-xs ${th.input}`} />
+    </label>
+  )
+
+  return (
+    <div className={`mt-4 pt-4 border-t ${th.divider}`}>
+      <div className="flex gap-3 items-center">
+        {mode === 'suspend'
+          ? <button disabled={busy} className={danger} onClick={() => save({ is_active: false })}>{msg('UI_SUBMEMBERBANKS_CONFIRM_SUSPEND')}</button>
+          : <button disabled={busy} className={active ? danger : primary} onClick={() => active ? setMode('suspend') : save({ is_active: true })}>
+              {active ? msg('UI_SMBREGISTRY_SUSPEND') : msg('UI_SMBREGISTRY_REACTIVATE')}
+            </button>}
+        <button className={plain} onClick={editLimits}>{msg('UI_SUBMEMBERBANKS_EDIT_LIMITS')}</button>
+        <Link className={plain} to={`/cts/reports/smb-activity?smb=${encodeURIComponent(smb.id)}`}>{msg('UI_SUBMEMBERBANKS_VIEW_RISK_REPORT')}</Link>
+        {mode && <button className={plain} onClick={() => setMode(null)}>{msg('UI_COMMON_CANCEL')}</button>}
+      </div>
+      {mode === 'suspend' && <p className="mt-2 text-xs text-amber-500">{msg('UI_SUBMEMBERBANKS_SUSPEND_NOTE')}</p>}
+      {mode === 'limits' && (
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          {percent(msg('UI_SUBMEMBERBANKS_LIMIT_WARN'), warn, setWarn)}
+          {percent(msg('UI_SUBMEMBERBANKS_LIMIT_HOLD'), hold, setHold)}
+          <button disabled={busy || warn === '' || hold === ''} className={primary}
+            onClick={() => save({ return_rate_threshold: Number(warn) / 100, soft_hold_threshold: Number(hold) / 100 })}>
+            {msg('UI_SUBMEMBERBANKS_SAVE_LIMITS')}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
+    </div>
+  )
+}
+
 export default function CTSSubMemberBanks() {
   const { isDark } = useTheme()
   const { bankId, bankName, bankIfsc, isSB, isSMB, isDemo } = useBankContext()
@@ -199,6 +270,7 @@ export default function CTSSubMemberBanks() {
   // Live shows only what the server holds; fields it does not keep show as a dash.
   const smbs = isDemo ? MOCK_SUB_MEMBERS : (liveSmbs ?? []).map(s => ({
     id: s.sub_member_id, name: s.bank_name, ifsc_prefix: s.ifsc_prefix, status: s.is_active ? 'ACTIVE' : 'SUSPENDED',
+    return_rate_threshold: s.return_rate_threshold, soft_hold_threshold: s.soft_hold_threshold,
   }))
 
   const th = {
@@ -320,6 +392,14 @@ export default function CTSSubMemberBanks() {
                 </div>
               ))}
             </div>
+            {!isDemo ? (
+              <LiveActions key={selected.id} smb={selected} isDark={isDark} th={th}
+                onChanged={data => {
+                  setSelected(s => ({ ...s, status: data.is_active ? 'ACTIVE' : 'SUSPENDED',
+                    return_rate_threshold: data.return_rate_threshold, soft_hold_threshold: data.soft_hold_threshold }))
+                  refetch()
+                }} />
+            ) : (
             <div className={`mt-4 pt-4 border-t ${th.divider} flex gap-3`}>
               <button className={`px-3 py-1.5 rounded-lg text-xs font-medium ${selected.status === 'ACTIVE' ? (isDark ? 'bg-red-900/40 text-red-300 hover:bg-red-900/60' : 'bg-red-100 text-red-700 hover:bg-red-200') : th.btn}`}>
                 {selected.status === 'ACTIVE' ? msg('UI_SMBREGISTRY_SUSPEND') : msg('UI_SMBREGISTRY_REACTIVATE')}
@@ -331,6 +411,7 @@ export default function CTSSubMemberBanks() {
                {msg('UI_SUBMEMBERBANKS_VIEW_RISK_REPORT')}
               </button>
             </div>
+            )}
           </div>
         )}
       </div>

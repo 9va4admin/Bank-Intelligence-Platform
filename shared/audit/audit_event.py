@@ -99,6 +99,7 @@ class AuditEventType(str, Enum):
     BRANCH_BULK_IMPORTED = "BRANCH_BULK_IMPORTED" # CSV bulk upsert completed
 
     # ── Custody of original instruments ────────────────────────────────────────
+    SUB_MEMBER_CHANGED = "SUB_MEMBER_CHANGED"     # suspended, reactivated or limits changed
     CUSTODY_HANDED_OVER = "CUSTODY_HANDED_OVER"   # branch sent a batch of originals to central storage
     CUSTODY_RECEIVED = "CUSTODY_RECEIVED"         # central storage received the batch (missing items flagged)
     CUSTODY_DISPOSED = "CUSTODY_DISPOSED"         # an original was disposed of after its retention ended
