@@ -306,10 +306,10 @@ class TestMismatchActivitiesRegistered:
 
 
 class TestActivityListCompleteness:
-    def test_returns_exactly_63_bound_methods(self):
+    def test_returns_exactly_64_bound_methods(self):
         bound = _bound()
         activities = bound.activity_list()
-        assert len(activities) == 63
+        assert len(activities) == 64
 
     def test_no_duplicate_names(self):
         bound = _bound()

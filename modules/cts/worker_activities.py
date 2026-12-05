@@ -504,6 +504,11 @@ class BoundCTSActivities:
     # SMB forwarding hop (cts.smb_forwarding_log, cts.sub_member_banks)
     # ------------------------------------------------------------------
 
+    @activity.defn(name="check_sub_member_suspension")
+    async def check_sub_member_suspension(self, inp: dict):
+        from modules.cts.workflows.activities.sub_member_suspension import check_sub_member_suspension as _real
+        return await _real(inp, db=self._db_pool)
+
     @activity.defn(name="validate_smb_forwarding_window")
     async def validate_smb_forwarding_window(self, instrument_id, bank_id, sub_member_id, iet_deadline_utc):
         from modules.cts.workflows.activities.smb_forwarding_activities import (
@@ -826,6 +831,7 @@ class BoundCTSActivities:
             self.check_cbs_balance,
             self.check_account_status,
             self.record_drawee_name,
+            self.check_sub_member_suspension,
             self.record_payee_name,
             self.classify_bucket,
             self.sip_hold_check,

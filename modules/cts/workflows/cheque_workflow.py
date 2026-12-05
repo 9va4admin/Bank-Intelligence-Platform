@@ -833,6 +833,26 @@ class ChequeProcessingWorkflow:
             extra={"engines": _ocr_engines_used, "indic_ks": _indic_ks_active},
         ))
 
+        # A suspended sub-member bank's cheque is never confirmed or returned by the system: the sponsor's reviewers
+        # decide it. If the check itself fails the cheque carries on, so a database blip cannot stop clearing.
+        if workflow.patched("sub-member-suspension"):
+            try:
+                _smb = await workflow.execute_activity(
+                    "check_sub_member_suspension",
+                    {"bank_id": inp.bank_id, "instrument_id": inp.instrument_id,
+                     "sort_code": ocr_result.bank_branch_code or "",
+                     "ifsc": inp.ngch_ifsc or ocr_result.ifsc_code or ""},
+                    start_to_close_timeout=timedelta(seconds=10),
+                    retry_policy=RetryPolicy(maximum_attempts=2),
+                )
+            except Exception as _smb_exc:
+                if type(_smb_exc).__name__ == "CancelledError":
+                    raise
+                workflow.logger.warning(f"check_sub_member_suspension failed; continuing: {type(_smb_exc).__name__}")
+                _smb = None
+            if _smb and _smb.get("suspended"):
+                return await finalise("HUMAN_REVIEW", f"sub_member_suspended: {_smb.get('sub_member_id')}")
+
         # Cross-check the MICR-read cheque number against the NGCH presentment metadata. A digit
         # misread inside the sort-code window can't be caught by bank-code anchoring; a number that
         # disagrees with the presented one is never trusted — a human looks at it.

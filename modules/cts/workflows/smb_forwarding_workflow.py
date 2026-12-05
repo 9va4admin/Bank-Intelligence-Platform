@@ -106,11 +106,13 @@ class SMBForwardingWorkflow:
         forwarding_id = validation["forwarding_id"]
 
         if not validation["safe_to_forward"]:
-            # IET headroom too low — short-circuit: file emergency directly
+            # Suspended bank: the sponsor's reviewers decide. Otherwise IET headroom is too low: emergency.
+            suspended = not validation.get("smb_active", True) and validation.get("iet_seconds_remaining", 0) > 0
+            outcome = "HUMAN_REVIEW" if suspended else "IET_EMERGENCY"
             result = SMBForwardingResult(
                 instrument_id=input.instrument_id,
                 sub_member_id=input.sub_member_id,
-                terminal_decision="IET_EMERGENCY",
+                terminal_decision=outcome,
                 forwarding_id=forwarding_id,
                 smb_workflow_id=None,
                 short_circuited=True,
@@ -118,7 +120,8 @@ class SMBForwardingWorkflow:
             )
             await workflow.execute_activity(
                 write_smb_forwarding_audit,
-                args=[forwarding_id, input.bank_id, "IET_EMERGENCY", "SHORT_CIRCUIT_IET_HEADROOM"],
+                args=[forwarding_id, input.bank_id, outcome,
+                      "SHORT_CIRCUIT_SUSPENDED" if suspended else "SHORT_CIRCUIT_IET_HEADROOM"],
                 start_to_close_timeout=timedelta(seconds=15),
                 retry_policy=_AUDIT_RETRY,
             )

@@ -645,6 +645,11 @@ async def _fake_persist_agent_decision(inp):
     return PersistDecisionResult(success=True)
 
 
+@activity.defn(name="check_sub_member_suspension")
+async def _fake_sub_member_check(inp):
+    return {"suspended": False, "sub_member_id": None}
+
+
 @activity.defn(name="mark_leaf_presented")
 async def _fake_mark_leaf_presented(inp):
     # ChequeProcessingWorkflow's first step (duplicate-presentment guard) — the tests
@@ -817,7 +822,7 @@ class TestChequeWorkflowRealRun:
         activities = [
             _tampered, _fake_get_kill_switch_status,
             _fake_file_to_ngch, _fake_write_audit, _fake_push_to_review_queue,
-            _fake_persist_agent_decision, _fake_mark_leaf_presented, _fake_ocr_extract,
+            _fake_persist_agent_decision, _fake_mark_leaf_presented, _fake_ocr_extract, _fake_sub_member_check,
         ]
 
         # HumanReviewWorkflow runs on its own dedicated task queue (tier-based).
@@ -950,7 +955,7 @@ class TestChequeWorkflowKillSwitchWiring:
             _fake_score_fraud, _fake_check_cbs_balance, _fake_check_account_status,
             _synthesise_decision_forces_human_review_under_kc,
             _fake_file_to_ngch, _fake_write_audit, _fake_push_to_review_queue,
-            _fake_persist_agent_decision, _fake_mark_leaf_presented, _fake_ocr_extract,
+            _fake_persist_agent_decision, _fake_mark_leaf_presented, _fake_ocr_extract, _fake_sub_member_check,
         ]
 
         # HumanReviewWorkflow runs on its own dedicated task queue (tier-based).
