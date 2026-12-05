@@ -234,7 +234,7 @@ async def get_vault_sync_status_v2(
     ctx: UserContext = Depends(get_current_user_context),
 ) -> VaultSyncStatusResponse:
     """
-    Vault sync status derived from vault entry tables (loaded_at timestamps).
+    Vault sync status derived from vault entry tables (last_synced_at timestamps).
     Feeds CTSVaultSync syncStatus panel and Sync History tab.
     """
     bank_id = ctx.bank_id
@@ -254,11 +254,11 @@ async def get_vault_sync_status_v2(
             bank_id,
         ) or 0
         stop_count = await db.fetchval(
-            "SELECT COUNT(*) FROM cts.stop_payment_orders WHERE bank_id = $1 AND status = 'ACTIVE'",
+            "SELECT COUNT(*) FROM cts.stop_payment_instructions WHERE bank_id = $1 AND status = 'ACTIVE'",
             bank_id,
         ) or 0
         last_loaded = await db.fetchval(
-            "SELECT MAX(loaded_at) FROM cts.signature_vault_entries WHERE bank_id = $1",
+            "SELECT MAX(last_synced_at) FROM cts.signature_vault_entries WHERE bank_id = $1",
             bank_id,
         )
         pps_last_loaded = await db.fetchval(
@@ -339,7 +339,7 @@ async def get_vault_health(
             bank_id,
         )
         sig_last_row = await db.fetchrow(
-            "SELECT MAX(loaded_at)::text AS last_sync FROM cts.signature_vault_entries WHERE bank_id = $1",
+            "SELECT MAX(last_synced_at)::text AS last_sync FROM cts.signature_vault_entries WHERE bank_id = $1",
             bank_id,
         )
         pps_last_row = await db.fetchrow(
@@ -512,7 +512,7 @@ async def list_vault_stop_cheques(
             rows = await db.fetch(
                 """
                 SELECT stop_id::text, account_last4, scope, cheque_number,
-                       reason, status, created_at::text
+                       reason_code AS reason, status, created_at::text
                 FROM cts.stop_payment_instructions
                 WHERE bank_id = $1
                 ORDER BY created_at DESC
@@ -524,7 +524,7 @@ async def list_vault_stop_cheques(
             rows = await db.fetch(
                 """
                 SELECT stop_id::text, account_last4, scope, cheque_number,
-                       reason, status, created_at::text
+                       reason_code AS reason, status, created_at::text
                 FROM cts.stop_payment_instructions
                 WHERE bank_id = $1 AND status = 'ACTIVE'
                 ORDER BY created_at DESC
