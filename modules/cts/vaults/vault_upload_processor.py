@@ -488,7 +488,7 @@ class VaultUploadProcessor:
                     await conn.execute(
                         """
                         UPDATE cts.account_vault
-                        SET holder_names=$3, updated_at=now()
+                        SET holder_names=$3
                         WHERE bank_id=$1 AND account_hash=$2
                         """,
                         self._bank_id, account_hash, json.dumps(holder_names),
@@ -544,7 +544,7 @@ class VaultUploadProcessor:
         signatory_id = _require(row, "signatory_id")
         mandate_rule = _require(row, "mandate_rule").upper()
         quorum_n_raw = row.get("quorum_n")
-        quorum_n = int(quorum_n_raw) if quorum_n_raw else None
+        quorum_n = int(quorum_n_raw) if quorum_n_raw else 1   # the column does not take NULL
 
         if self._signature_vault is None:
             raise RuntimeError(get_message("CTS_SIGNATUREVAULT_NOT_CONFIGURED_IN_PRO"))

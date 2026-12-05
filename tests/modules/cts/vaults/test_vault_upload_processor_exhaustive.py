@@ -791,7 +791,7 @@ class TestSignatureExactDBParameters:
         assert sig_call.args[2] == "hashed-001"     # $2 account_hash (NEVER raw account)
         assert sig_call.args[3] == "PRIMARY"         # $3 signatory_id
         assert sig_call.args[4] == "ANY_ONE"         # $4 mandate_rule (uppercased)
-        assert sig_call.args[5] is None              # $5 quorum_n absent → None
+        assert sig_call.args[5] == 1                 # $5 quorum_n absent → 1 (column is NOT NULL)
         assert sig_call.args[6] is True              # $6 is_active
 
     @pytest.mark.asyncio
@@ -859,7 +859,7 @@ class TestSignatureExactDBParameters:
         assert isinstance(arg, int)
 
     @pytest.mark.asyncio
-    async def test_quorum_n_none_when_absent_from_csv(self):
+    async def test_quorum_n_is_one_when_absent_from_csv(self):
         conn = _mock_conn()
         with patch("modules.cts.vaults.vault_upload_processor.hash_account_number",
                    return_value="h"):
@@ -867,7 +867,7 @@ class TestSignatureExactDBParameters:
                 "SIGNATURE", _csv(SIG_HDR, "INSERT_ONLY,001,SIG001,ANY_ONE"),
                 changed_by="user:it1",
             )
-        assert _sig_insert(conn).args[5] is None
+        assert _sig_insert(conn).args[5] == 1   # column is NOT NULL
 
     @pytest.mark.asyncio
     async def test_bank_id_always_first_db_param(self):

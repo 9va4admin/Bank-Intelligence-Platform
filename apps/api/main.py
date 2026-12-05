@@ -35,6 +35,7 @@ from apps.api.routers import branches, processing_units
 from apps.api.routers import platform as platform_router
 from apps.api.routers import scanner, scanner_configs
 from apps.api.routers import vault_upload
+from apps.api.vault_wiring import wire_vault_upload
 from apps.api.routers import msv
 from apps.api.routers import cts_ops
 from apps.api.routers import cts_dashboard
@@ -184,6 +185,9 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.error("api_gateway.db_pool_cts_failed", error=str(exc))
         app.state.db_pool_cts = None
+
+    # --- Vault Upload: database + per-bank vaults (needs redis_cts and db_pool_cts above) ---
+    await wire_vault_upload(app, config_service)
 
     # --- MinIO object store ---
     # Cheque images (front/rear TIFFs) and CCTV clips are stored in MinIO.
