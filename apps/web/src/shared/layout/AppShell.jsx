@@ -315,7 +315,9 @@ function itemMatches({ to, end }, pathname) {
   return end ? pathname === to : (pathname === to || pathname.startsWith(to + '/'))
 }
 
-function useBreadcrumb(pathname) {
+function useBreadcrumb(pathname, reports) {
+  const report = reports.find((r) => pathname === `/cts/reports/${r.id}`)
+  if (report) return [uiMsg('UI_APPSHELL_REPORTS'), report.title]
   const matched = Object.entries(ROUTE_LABELS)
     .filter(([key]) => pathname === key || pathname.startsWith(key + '/'))
     .sort((a, b) => b[0].length - a[0].length)[0]
@@ -379,7 +381,7 @@ export default function AppShell({ children }) {
     if (n.action_link) navigate(n.action_link)
   }, [inbox, navigate])
 
-  const [section, page] = useBreadcrumb(location.pathname)
+  const [section, page] = useBreadcrumb(location.pathname, reports)
   const currentModule = activeModuleId(location.pathname)
 
   // Single-open accordion: track which top-level module is expanded.
