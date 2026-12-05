@@ -33,7 +33,7 @@ export default function useVaultPPS({ statusFilter = null, pollEnabled = true } 
         const j = await stopRes.json()
         setStopCheques(j.instructions ?? [])
       }
-      setError(null)
+      setError(ppsRes.ok && stopRes.ok ? null : `${ppsRes.status}/${stopRes.status}`)
     } catch (err) {
       setError(err.message)
     } finally {

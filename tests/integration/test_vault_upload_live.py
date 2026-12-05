@@ -36,7 +36,7 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
 
     from apps.api.routers import cts_outward_core, vault_upload
     from apps.api.vault_wiring import wire_vault_upload
-    from modules.cts.vaults.canceled_leaf_bloom import CanceledLeafBloom
+    from modules.cts.vaults.canceled_leaf_bloom import CanceledLeafBloom, leaf_item
     from shared.config.config_service import config_service
     from shared.db.codecs import register_lenient_codecs
     from shared.utils.pii_crypto import hash_account_number
@@ -108,7 +108,8 @@ async def test_every_template_type_is_stored_and_shows_in_the_history(monkeypatc
             assert await one("SELECT amount_paise FROM cts.pps_vault_entries" + where) == 29
         assert await redis.hget(f"chq:{BANK}:{h}:000002", "status") == "STOPPED"
         assert await redis.keys(f"pps:{BANK}:{h}*")
-        assert await CanceledLeafBloom(redis_client=redis, bank_id=BANK).check_serial("000002")
+        assert await CanceledLeafBloom(redis_client=redis, bank_id=BANK).check_serial(leaf_item(account, "000002"))
+        assert not await CanceledLeafBloom(redis_client=redis, bank_id=BANK).check_serial(leaf_item("1" + account, "000002"))
     finally:
         async with pool.acquire() as conn:
             for table in ("cheque_books", "cheque_books_history", "cheque_leaves", "cheque_leaves_history",
@@ -168,7 +169,8 @@ async def test_an_uploaded_stop_is_given_to_the_quick_filter():
     await wire_vault_upload(app, SimpleNamespace(get_secret=secret))
     vault = app.state.cheque_leaf_vault_factory(BANK)
     assert await vault.set_leaf_status("12345678", "000007", "STOPPED", "UPSERT", "tester")
-    redis.execute_command.assert_any_await("BF.ADD", f"bloom:canceled:{BANK}", "000007")
+    from modules.cts.vaults.canceled_leaf_bloom import leaf_item
+    redis.execute_command.assert_any_await("BF.ADD", f"bloom:canceled:{BANK}", leaf_item("12345678", "000007"))
 
 
 def test_the_api_connects_vault_upload_at_startup():

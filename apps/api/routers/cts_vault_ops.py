@@ -150,6 +150,7 @@ class VaultSyncStatusResponse(BaseModel):
 
 _VAULT_READ_ROLES = {"ops_manager", "bank_it_admin", "compliance_officer", "ops_reviewer"}
 _VAULT_SENSITIVE_ROLES = {"ops_manager", "bank_it_admin", "compliance_officer"}
+_STOPPED_LEAF = "('STOPPED', 'LOST', 'STOLEN')"
 _STOP_CHEQUE_ROLES = {"ops_manager", "bank_it_admin", "compliance_officer"}
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -202,23 +203,25 @@ async def trigger_vault_sync(
     workflow_id = f"cts-vaultsync-manual-{bank_id}-{ts}"
 
     temporal_client = getattr(request.app.state, "temporal_client", None)
-    if temporal_client is not None:
-        try:
-            from modules.cts.workflows.vault_sync_workflow import VaultSyncWorkflow, VaultSyncInput
-            from shared.config.config_service import config_service
-            pepper = await config_service.get_secret("pii_hash_pepper")
-            await temporal_client.start_workflow(
-                VaultSyncWorkflow.run,
-                VaultSyncInput(bank_id=bank_id, pepper=pepper, triggered_by="MANUAL"),
-                id=workflow_id,
-                task_queue=f"cts-processing-{bank_id}",
-            )
-        except Exception as exc:
-            log.error("cts.vault_sync_trigger_error", bank_id=bank_id, error=str(exc))
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=get_message("API_FAILED_TO_TRIGGER_VAULT_SYNC"),
-            ) from exc
+    if temporal_client is None:   # never report a sync as started when nothing was started
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail=get_message("API_FAILED_TO_TRIGGER_VAULT_SYNC"))
+    try:
+        from modules.cts.workflows.vault_sync_workflow import VaultSyncWorkflow, VaultSyncInput
+        from shared.config.config_service import config_service
+        pepper = await config_service.get_secret("pii_hash_pepper")
+        await temporal_client.start_workflow(
+            VaultSyncWorkflow.run,
+            VaultSyncInput(bank_id=bank_id, pepper=pepper, triggered_by="MANUAL"),
+            id=workflow_id,
+            task_queue=f"cts-processing-{bank_id}",
+        )
+    except Exception as exc:
+        log.error("cts.vault_sync_trigger_error", bank_id=bank_id, error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=get_message("API_FAILED_TO_TRIGGER_VAULT_SYNC"),
+        ) from exc
 
     log.info("cts.vault_sync_triggered", bank_id=bank_id, workflow_id=workflow_id)
     return VaultSyncTriggerResponse(
@@ -254,7 +257,8 @@ async def get_vault_sync_status_v2(
             bank_id,
         ) or 0
         stop_count = await db.fetchval(
-            "SELECT COUNT(*) FROM cts.stop_payment_instructions WHERE bank_id = $1 AND status = 'ACTIVE'",
+            "SELECT (SELECT COUNT(*) FROM cts.stop_payment_instructions WHERE bank_id = $1 AND status = 'ACTIVE') + "
+            f"(SELECT COUNT(*) FROM cts.cheque_leaves WHERE bank_id = $1 AND status IN {_STOPPED_LEAF})",
             bank_id,
         ) or 0
         last_loaded = await db.fetchval(
@@ -490,31 +494,24 @@ async def list_vault_stop_cheques(
     if db is None:
         return StopChequesResponse(bank_id=bank_id, instructions=[], total_count=0)
 
+    # Two sources: instructions saved as stop-payment records, and cheques marked stopped in the cheque vault (what
+    # Vault Upload writes). A revoked leaf goes back to ACTIVE, so only saved instructions have a revoked history.
+    only_active = "" if include_revoked else "AND status = 'ACTIVE'"
     try:
-        if include_revoked:
-            rows = await db.fetch(
-                """
-                SELECT stop_id::text, account_last4, scope, cheque_number,
-                       reason_code AS reason, status, created_at::text
-                FROM cts.stop_payment_instructions
-                WHERE bank_id = $1
-                ORDER BY created_at DESC
-                LIMIT $2
-                """,
-                bank_id, limit,
-            )
-        else:
-            rows = await db.fetch(
-                """
-                SELECT stop_id::text, account_last4, scope, cheque_number,
-                       reason_code AS reason, status, created_at::text
-                FROM cts.stop_payment_instructions
-                WHERE bank_id = $1 AND status = 'ACTIVE'
-                ORDER BY created_at DESC
-                LIMIT $2
-                """,
-                bank_id, limit,
-            )
+        rows = await db.fetch(
+            f"""
+            SELECT stop_id::text, account_last4, scope, cheque_number, reason_code AS reason, status, created_at::text
+            FROM cts.stop_payment_instructions
+            WHERE bank_id = $1 {only_active}
+            UNION ALL
+            SELECT id::text, account_number_last4, 'SINGLE_CHEQUE', cheque_number, status, 'ACTIVE', updated_at::text
+            FROM cts.cheque_leaves
+            WHERE bank_id = $1 AND status IN {_STOPPED_LEAF}
+            ORDER BY 7 DESC
+            LIMIT $2
+            """,
+            bank_id, limit,
+        )
     except Exception as exc:
         log.error("cts.vault_stop.query_failed", bank_id=bank_id, error=str(exc))
         return StopChequesResponse(bank_id=bank_id, instructions=[], total_count=0)

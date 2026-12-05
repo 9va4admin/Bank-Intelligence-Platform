@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict
 
 from temporalio import activity
 
+from modules.cts.vaults.canceled_leaf_bloom import leaf_item
 from shared.cbs_connector.exceptions import CBSUnavailableError
 
 from shared.observability.otel_setup import get_tracer
@@ -62,7 +63,7 @@ async def check_stop_payment(
         # Fast path: Bloom filter pre-check before CBS round-trip
         if bloom_client is not None:
             try:
-                if await bloom_client.check_serial(inp.cheque_number):
+                if await bloom_client.check_serial(leaf_item(inp.account_number, inp.cheque_number)):
                     log.info(
                         "stop_payment.bloom_hit",
                         instrument_id=inp.instrument_id,

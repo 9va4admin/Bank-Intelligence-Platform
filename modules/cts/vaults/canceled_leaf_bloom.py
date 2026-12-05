@@ -25,6 +25,13 @@ import structlog
 log = structlog.get_logger()
 
 
+def leaf_item(account_number: str, cheque_number: str) -> str:
+    """What the filter remembers: one cheque of one account (cheque numbers repeat across accounts). Hashed, so the
+    account number never reaches Redis."""
+    leaf = f"{account_number.strip()}|{cheque_number.strip().zfill(6)}"
+    return hashlib.sha256(leaf.encode()).hexdigest()
+
+
 def _no_addon(exc: Exception) -> bool:
     return "unknown command" in str(exc).lower()
 

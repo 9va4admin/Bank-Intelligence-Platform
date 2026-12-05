@@ -1005,19 +1005,16 @@ class TestVaultSyncRoutes:
         response = client.post("/v1/cts/vault-sync/trigger")
         assert response.status_code == 401
 
-    def test_trigger_no_temporal_returns_triggered(self):
+    def test_trigger_no_temporal_is_not_reported_as_started(self):
         from apps.api.routers.cts_vault_ops import router_v1
         from apps.api.routers.cts_deps import get_current_bank_id
         app = FastAPI()
         app.include_router(router_v1)
         app.dependency_overrides[get_current_bank_id] = lambda: "test-bank"
-        # No temporal — should still return TRIGGERED (fire and forget when no client)
+        # No temporal — nothing was started, so say so
         client = TestClient(app, raise_server_exceptions=False)
         response = client.post("/v1/cts/vault-sync/trigger", headers={"Authorization": "Bearer test-token-test-bank"})
-        assert response.status_code == 202
-        body = response.json()
-        assert body["status"] == "TRIGGERED"
-        assert "workflow_id" in body
+        assert response.status_code == 503
 
     def test_trigger_with_temporal_starts_workflow(self):
         from apps.api.routers.cts_vault_ops import router_v1

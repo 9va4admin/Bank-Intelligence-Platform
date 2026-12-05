@@ -121,10 +121,10 @@ class TestUpdateBloomFilter:
         bloom.add_bulk = AsyncMock()
 
         stop_payments = [
-            {"cheque_serial": "001001"},
-            {"cheque_serial": "001002"},
+            {"account_number": "ACCT001", "cheque_serial": "001001"},
+            {"account_number": "ACCT001", "cheque_serial": "001002"},
         ]
-        canceled_leaves = [{"serial": "C001003"}]
+        canceled_leaves = [{"account_number": "ACCT001", "serial": "C001003"}]
 
         result = await update_bloom_filter(
             bank_id="test-bank",
@@ -160,8 +160,8 @@ class TestUpdateBloomFilter:
 
         result = await update_bloom_filter(
             bank_id="test-bank",
-            stop_payment_deltas=[{"cheque_serial": "S001"}, {"cheque_serial": "S002"}],
-            canceled_leaf_deltas=[{"serial": "C001"}],
+            stop_payment_deltas=[{"account_number": "ACCT001", "cheque_serial": "S001"}, {"account_number": "ACCT001", "cheque_serial": "S002"}],
+            canceled_leaf_deltas=[{"account_number": "ACCT001", "serial": "C001"}],
             bloom_client=bloom,
         )
         assert result["serials_added"] == 3
@@ -178,7 +178,7 @@ class TestUpdateBloomFilter:
 
         result = await update_bloom_filter(
             bank_id="test-bank",
-            stop_payment_deltas=[{"cheque_serial": "S001"}],
+            stop_payment_deltas=[{"account_number": "ACCT001", "cheque_serial": "S001"}],
             canceled_leaf_deltas=[],
             bloom_client=None,
         )
@@ -251,8 +251,8 @@ class TestDeltaVaultSyncWorkflow:
         calls = []
 
         cbs = MagicMock()
-        cbs.get_stop_payment_deltas = AsyncMock(return_value=[{"cheque_serial": "S001"}])
-        cbs.get_canceled_cheque_leaves = AsyncMock(return_value=[{"serial": "C001"}])
+        cbs.get_stop_payment_deltas = AsyncMock(return_value=[{"account_number": "ACCT001", "cheque_serial": "S001"}])
+        cbs.get_canceled_cheque_leaves = AsyncMock(return_value=[{"account_number": "ACCT001", "serial": "C001"}])
 
         bloom = MagicMock()
         async def _add_bulk(s):

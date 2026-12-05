@@ -51,6 +51,32 @@ async def test_a_saved_stop_instruction_is_listed_and_counted():
 
 
 @pytest.mark.asyncio
+async def test_an_uploaded_stopped_leaf_is_listed_and_counted():
+    """Vault Upload writes cheque_leaves; those stops must not be missing from the screen."""
+    import asyncpg
+
+    conn = await asyncpg.connect("postgresql://yugabyte:yugabyte@localhost:15433/yugabyte")
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        for number, state in (("000002", "STOPPED"), ("000003", "ACTIVE"), ("000004", "LOST")):
+            await conn.execute(
+                "INSERT INTO cts.cheque_leaves (bank_id, account_hash, account_number_last4, cheque_number, status) "
+                "VALUES ('zzstp', 'h', '4321', $1, $2)", number, state)
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(db_pool_cts=conn)))
+        user = UserContext(user_id="m", role=Role.OPS_MANAGER, bank_id="zzstp", bank_type=BankType.SB)
+
+        listed = await ops.list_vault_stop_cheques(request, ctx=user, include_revoked=False, limit=10)
+        assert sorted((i.cheque_number, i.account_display, i.reason, i.status) for i in listed.instructions) == [
+            ("000002", "****4321", "STOPPED", "ACTIVE"), ("000004", "****4321", "LOST", "ACTIVE")]
+        sync = await ops.get_vault_sync_status_v2(request, ctx=user)
+        assert sync.status.stop_cheque_records_loaded == 2
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
+@pytest.mark.asyncio
 async def test_vault_health_reads_the_real_columns():
     import asyncpg
 

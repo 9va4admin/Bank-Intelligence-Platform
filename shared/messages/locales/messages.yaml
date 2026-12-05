@@ -21453,6 +21453,20 @@ UI_VAULTSYNC_NO_RUN_HISTORY:
   en: "No record of vault sync runs is kept yet, so no run history or hit rates are shown."
   hi: ""
 
+UI_VAULT_LIVE_LOAD_FAILED:
+  severity: WARN
+  surface: [UI]
+  variables: []
+  en: "Vault figures could not be loaded. What is shown here may be incomplete."
+  hi: ""
+
+UI_VAULTSYNC_LIVE_SUBTITLE:
+  severity: INFO
+  surface: [UI]
+  variables: []
+  en: "Positive pay entries and stopped cheques held in the vault."
+  hi: ""
+
 UI_VAULTSTATUS_LAST_RUN:
   severity: INFO
   surface: [UI]

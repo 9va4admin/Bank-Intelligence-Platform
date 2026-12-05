@@ -13,7 +13,7 @@ Routes tested:
 from __future__ import annotations
 
 from typing import Optional
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from datetime import datetime, timezone
 
@@ -77,22 +77,19 @@ class TestGetVaultSyncStatus:
 # ── 2. POST /vault-sync/trigger ───────────────────────────────────────────────
 
 class TestTriggerVaultSync:
-    def test_no_temporal_still_returns_triggered(self):
-        """Without Temporal the trigger is best-effort — returns TRIGGERED."""
+    def test_no_temporal_is_not_reported_as_started(self):
         app = _make_app()
         with TestClient(app) as c:
             resp = c.post("/v1/cts/vault-sync/trigger")
-        assert resp.status_code == 202
-        body = resp.json()
-        assert body["status"] == "TRIGGERED"
-        assert "workflow_id" in body
+        assert resp.status_code == 503
 
     def test_workflow_id_contains_bank_id(self):
         app = _make_app(bank_id="mybank")
-        with TestClient(app) as c:
-            resp = c.post("/v1/cts/vault-sync/trigger")
-        body = resp.json()
-        assert "mybank" in body["workflow_id"]
+        app.state.temporal_client = MagicMock(start_workflow=AsyncMock())
+        with patch("shared.config.config_service.config_service.get_secret", AsyncMock(return_value="p")):
+            with TestClient(app) as c:
+                resp = c.post("/v1/cts/vault-sync/trigger")
+        assert "mybank" in resp.json()["workflow_id"]
 
     def test_temporal_error_raises_503(self):
         mock_tc = MagicMock()

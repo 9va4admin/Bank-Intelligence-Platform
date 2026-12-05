@@ -23,6 +23,9 @@ from pydantic import BaseModel, ConfigDict
 from temporalio import activity, workflow
 from temporalio.common import RetryPolicy
 
+with workflow.unsafe.imports_passed_through():
+    from modules.cts.vaults.canceled_leaf_bloom import leaf_item
+
 log = structlog.get_logger()
 
 # Same shape as _INFRA_RETRY in vault_sync_workflow.py — network-dependent
@@ -133,18 +136,17 @@ async def update_bloom_filter(
     Returns {"serials_added": int}.
     """
     serials: list[str] = []
-
-    # Extract cheque serial from stop-payment records
-    for sp in stop_payment_deltas:
-        serial = sp.get("cheque_serial")
-        if serial:
-            serials.append(str(serial))
-
-    # Extract serial from canceled leaf records
-    for cl in canceled_leaf_deltas:
-        serial = cl.get("serial")
-        if serial:
-            serials.append(str(serial))
+    unmatched = 0
+    # Stop-payment records name the cheque "cheque_serial", canceled-leaf records "serial"; both carry the account.
+    for records, field in ((stop_payment_deltas, "cheque_serial"), (canceled_leaf_deltas, "serial")):
+        for record in records:
+            account, serial = record.get("account_number"), record.get(field)
+            if account and serial:
+                serials.append(leaf_item(str(account), str(serial)))
+            else:
+                unmatched += 1
+    if unmatched:
+        log.warning("delta_sync.records_without_account_or_cheque", bank_id=bank_id, count=unmatched)
 
     if not serials:
         log.info("delta_sync.bloom_no_update_needed", bank_id=bank_id)

@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import AppShell from '../../../shared/layout/AppShell'
 import { useTheme } from '../../../shared/theme/ThemeContext'
+import { csrfHeader } from '../../../shared/api/csrf'
 import { msg } from '../../../shared/messages'
 
 // ── Vault type catalogue ───────────────────────────────────────────────────
@@ -142,7 +143,7 @@ export default function CTSVaultUpload() {
     mutationFn: async (file) => {
       const form = new FormData()
       form.append('file', file)
-      const r = await apiFetch(`/v1/cts/vault/upload/${activeTab}`, { method: 'POST', body: form })
+      const r = await apiFetch(`/v1/cts/vault/upload/${activeTab}`, { method: 'POST', body: form, headers: csrfHeader() })
       return r.json()
     },
     onSuccess: (data) => {
