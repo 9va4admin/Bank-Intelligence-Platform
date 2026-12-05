@@ -388,21 +388,6 @@ class Layer2ChangeResponse(BaseModel):
     cab_ticket: str
 
 
-class UserSummary(BaseModel):
-    model_config = ConfigDict(frozen=True)
-    user_id: str
-    role: str
-    pu_id: Optional[str] = None
-    active: bool
-
-
-class UsersListResponse(BaseModel):
-    model_config = ConfigDict(frozen=True)
-    users: list[UserSummary]
-    total: int
-    bank_id: str
-
-
 class RoleAssignRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
     role: Literal[
@@ -1087,44 +1072,6 @@ async def list_layer2_change_requests(
             log.warning("admin.list_layer2_change_requests.db_error", bank_id=bank_id)
 
     return Layer2ChangesListResponse(requests=[], total=0, bank_id=bank_id)
-
-
-@router_v1.get("/users", response_model=UsersListResponse)
-async def list_users(
-    request: Request,
-    user: dict = Depends(require_checker_role),
-) -> UsersListResponse:
-    bank_id = user["bank_id"]
-    log.info("admin.list_users", bank_id=bank_id)
-
-    pool = getattr(request.app.state, "db_pool_cts", None)
-    if pool is not None:
-        try:
-            async with pool.acquire() as conn:
-                rows = await conn.fetch(
-                    """
-                    SELECT user_id, role, pu_ids, is_active
-                    FROM platform.local_auth_accounts
-                    WHERE bank_id = $1
-                    ORDER BY created_at DESC
-                    LIMIT 200
-                    """,
-                    bank_id,
-                )
-            users = [
-                UserSummary(
-                    user_id=str(r["user_id"]),
-                    role=r["role"],
-                    pu_id=(r["pu_ids"] or [])[0] if r["pu_ids"] else None,
-                    active=bool(r["is_active"]),
-                )
-                for r in rows
-            ]
-            return UsersListResponse(users=users, total=len(users), bank_id=bank_id)
-        except Exception:
-            log.warning("admin.list_users.db_error", bank_id=bank_id)
-
-    return UsersListResponse(users=[], total=0, bank_id=bank_id)
 
 
 @router_v1.post("/users/{user_id}/role", response_model=RoleAssignResponse)

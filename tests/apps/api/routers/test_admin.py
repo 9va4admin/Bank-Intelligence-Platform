@@ -6,7 +6,6 @@ Admin API endpoints:
   POST   /v1/admin/config/thresholds          — maker submits threshold change (ops_manager only)
   POST   /v1/admin/config/thresholds/{change_id}/approve  — checker approves (bank_it_admin only)
   POST   /v1/admin/config/thresholds/{change_id}/reject   — checker rejects (bank_it_admin only)
-  GET    /v1/admin/users                      — list bank users (bank_it_admin only)
   POST   /v1/admin/users/{user_id}/role       — assign role (bank_it_admin only)
   POST   /v1/admin/onboard                    — trigger BankOnboardingWorkflow (bank_it_admin only)
   GET    /v1/admin/health                     — infra health summary (bank_it_admin only)
@@ -199,33 +198,6 @@ class TestThresholdRejectRoute:
         assert response.status_code in (200, 404)
 
 
-class TestUsersListRoute:
-    def test_unauthenticated_returns_401(self):
-        client = TestClient(_unauthed_app(), raise_server_exceptions=False)
-        response = client.get("/v1/admin/users")
-        assert response.status_code == 401
-
-    def test_ops_manager_cannot_list_users(self):
-        client = TestClient(_make_app(role="ops_manager"), raise_server_exceptions=False)
-        response = client.get("/v1/admin/users")
-        assert response.status_code == 403
-
-    def test_bank_it_admin_gets_200(self):
-        client = TestClient(_make_app(role="bank_it_admin"), raise_server_exceptions=False)
-        response = client.get("/v1/admin/users")
-        assert response.status_code == 200
-
-    def test_response_has_users_list(self):
-        client = TestClient(_make_app(role="bank_it_admin"), raise_server_exceptions=False)
-        response = client.get("/v1/admin/users")
-        assert "users" in response.json()
-
-    def test_response_never_contains_password(self):
-        client = TestClient(_make_app(role="bank_it_admin"), raise_server_exceptions=False)
-        response = client.get("/v1/admin/users")
-        assert "password" not in response.text
-
-
 class TestUserRoleAssignRoute:
     def test_unauthenticated_returns_401(self):
         client = TestClient(_unauthed_app(), raise_server_exceptions=False)
@@ -292,7 +264,7 @@ class TestAdminAuthEdgeCases:
         app.include_router(router_v1)
         client = TestClient(app, raise_server_exceptions=False)
         response = client.get(
-            "/v1/admin/users",
+            "/v1/admin/config/thresholds",
             headers={"Authorization": "Bearer not-a-valid-token"},
         )
         assert response.status_code == 401
@@ -308,7 +280,7 @@ class TestAdminAuthEdgeCases:
         app.include_router(router_v1)
         client = TestClient(app, raise_server_exceptions=False)
         response = client.get(
-            "/v1/admin/users",
+            "/v1/admin/config/thresholds",
             headers={"Authorization": "Bearer test-token-any-bank-i-want"},
         )
         assert response.status_code == 401

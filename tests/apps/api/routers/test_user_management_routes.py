@@ -53,3 +53,22 @@ def test_a_directory_signed_in_bank_is_not_given_local_passwords():
     assert users.signs_in_with_local_password(_request(object()), "SB", None) is False
     bare = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
     assert users.signs_in_with_local_password(bare, "SB", None) is True
+
+
+def test_the_application_answers_the_user_list_with_names_emails_and_the_old_active_field():
+    from apps.api.main import app
+    (route,) = [r for r in app.routes if r.path == "/v1/admin/users" and "GET" in r.methods]
+    assert route.endpoint.__module__ == "apps.api.routers.users"
+    shown = users.UserResponse.model_json_schema(mode="serialization")["properties"]
+    assert {"user_id", "email", "display_name", "bank_type", "is_active", "active", "role", "pu_id"} <= set(shown)
+
+
+@pytest.mark.parametrize("role,code", [("ops_manager", 403), ("bank_it_admin", 200)])
+def test_only_an_it_admin_may_list_users(role, code):
+    app = FastAPI()
+    app.include_router(users.router_v1)
+    app.dependency_overrides[users.get_admin_user] = lambda: {"bank_id": "hdfc-bank", "role": role, "user_id": "m"}
+    reply = TestClient(app).get("/v1/admin/users?active_only=false")
+    assert reply.status_code == code and "password_hash" not in reply.text
+    if code == 200:
+        assert all(u["active"] == u["is_active"] for u in reply.json()["users"])

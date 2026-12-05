@@ -32,7 +32,7 @@ from typing import Any, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from apps.api.dependencies import require_user_context
 from shared.user_management.sessions import end_all_sessions
@@ -220,6 +220,11 @@ class UserResponse(BaseModel):
     must_change_password: bool = False           # still on the emailed temporary password
     is_locked: bool = False                      # too many wrong passwords
     invitation_sent: Optional[bool] = None       # on create: whether the temporary password went out
+
+    @computed_field
+    @property
+    def active(self) -> bool:       # the name the first version of this list used; kept for its callers
+        return self.is_active
 
 
 class PasswordResetResponse(BaseModel):
