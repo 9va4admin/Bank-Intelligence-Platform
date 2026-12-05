@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import CTSOutwardQueue from './CTSOutwardQueue'
+import { getReturnReasons, getReasonByLabel } from '../data/returnReasons'
+import { msg } from '../../../shared/messages'
 
 vi.mock('../../../shared/theme/ThemeContext', () => ({ useTheme: () => ({ isDark: false, toggle: vi.fn() }) }))
 vi.mock('../../../shared/layout/AppShell', () => ({ default: ({ children }) => <div>{children}</div> }))
@@ -39,5 +41,37 @@ describe('CTSOutwardQueue tab choice (live)', () => {
     render(<MemoryRouter><CTSOutwardQueue /></MemoryRouter>)
     expect(await screen.findByText(/CTS compliance failure/)).toBeTruthy()
     expect(screen.queryByText('No items awaiting review')).toBeNull()
+  })
+})
+
+// The server accepts only CONFIRMED or REJECTED with a text reason; the panel's own words for its buttons were being sent as they were.
+describe('CTSOutwardQueue decisions (live)', () => {
+  const sent = () => globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/decide')).map(([url, init]) => ({ url: String(url), body: JSON.parse(init.body) }))
+  const openMine = async () => {
+    render(<MemoryRouter><CTSOutwardQueue /></MemoryRouter>)
+    fireEvent.click((await screen.findByText(/· yours/)).closest('button'))
+  }
+
+  it('approving sends CONFIRMED with a text reason, and the history says confirmed', async () => {
+    await openMine()
+    fireEvent.click(screen.getByRole('button', { name: msg('UI_OUTWARDREVIEWPANEL_APPROVE_VALIDATION_OQ') }))
+    await waitFor(() => expect(sent().length).toBe(1))
+    expect(sent()[0].url).toBe('/v1/cts/outward/review/O-MINE/decide')
+    expect(sent()[0].body).toMatchObject({ action: 'CONFIRMED', reason_category: 'confirm' })
+    expect(typeof sent()[0].body.reason).toBe('string')
+    expect(sent()[0].body.reason.length).toBeGreaterThan(0)
+    expect(screen.getByText(msg('UI_COMMON_CONFIRMED_2'))).toBeTruthy()
+  })
+
+  it('returning sends REJECTED with the chosen reason and its code as text', async () => {
+    const label = Object.values(getReturnReasons())[0][0]
+    await openMine()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(msg('UI_OUTWARDREVIEWPANEL_SELECT_RETURN_REASON')) }))
+    fireEvent.mouseDown(screen.getByText(label).closest('button'))
+    fireEvent.click(screen.getByRole('button', { name: msg('UI_OUTWARDREVIEWPANEL_RETURN') }))
+    await waitFor(() => expect(sent().length).toBe(1))
+    expect(sent()[0].body).toMatchObject({ action: 'REJECTED', reason_category: 'reject' })
+    expect(sent()[0].body.reason).toContain(label)
+    expect(sent()[0].body.reason).toContain(String(getReasonByLabel(label).code))
   })
 })

@@ -201,6 +201,13 @@ function OutwardRow({ item, isDark, selected, onClick }) {
 
 // ─── Main page ──────────────────────────────────────────────────────────────
 
+// The panel names its buttons its own way; the server accepts CONFIRMED or REJECTED with a text reason.
+function filedDecision(action, reason, confirmedText) {
+  const approved = action === 'APPROVE_TO_VALIDATION' || action === 'CONFIRMED'
+  const text = typeof reason === 'string' ? reason : [reason?.code, reason?.label].filter(v => v !== null && v !== undefined && v !== '').join(' - ')
+  return { action: approved ? 'CONFIRMED' : 'REJECTED', reason: text || (approved ? confirmedText : ''), reason_category: approved ? 'confirm' : 'reject' }
+}
+
 // This screen lists built-in sample rows, so its actions send nothing. Set to false when it reads the server's list.
 const SAMPLE_ROWS = true
 
@@ -244,13 +251,7 @@ export default function CTSOutwardQueue() {
           'Content-Type': 'application/json',
           'X-CSRF-Token': sessionStorage.getItem('astra-csrf') || '',
         },
-        body: JSON.stringify({
-          instrument_id: instrumentId,
-          tab,
-          action,
-          reason,
-          reason_category: action === 'CONFIRMED' ? 'confirm' : 'reject',
-        }),
+        body: JSON.stringify({ instrument_id: instrumentId, tab, ...filedDecision(action, reason, msg('CTS_WF_REVIEW_CONFIRMED_REASON')) }),
       }).catch(err => console.warn(msg('UI_OUTWARDQUEUE_OUTWARD_Q_AUDIT_WRITE_FAILED'), err))
     }
     setSelected(null)

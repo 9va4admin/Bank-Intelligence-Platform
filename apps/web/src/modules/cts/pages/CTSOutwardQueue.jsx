@@ -393,6 +393,13 @@ function STPSuccessPanel({ item, isDark }) {
 
 // ─── Main page ──────────────────────────────────────────────────────────────
 
+// The panel names its buttons its own way; the server accepts CONFIRMED or REJECTED with a text reason.
+function filedDecision(action, reason, confirmedText) {
+  const approved = action === 'APPROVE_TO_VALIDATION' || action === 'CONFIRMED'
+  const text = typeof reason === 'string' ? reason : [reason?.code, reason?.label].filter(v => v !== null && v !== undefined && v !== '').join(' - ')
+  return { action: approved ? 'CONFIRMED' : 'REJECTED', reason: text || (approved ? confirmedText : ''), reason_category: approved ? 'confirm' : 'reject' }
+}
+
 export default function CTSOutwardQueue() {
   const { isDark } = useTheme()
   const { bankId, isSMB, isDemo: isDemoBuild } = useBankContext()
@@ -498,7 +505,9 @@ export default function CTSOutwardQueue() {
   })
 
   async function decide(instrumentId, action, reason) {
-    const entry = { instrument_id: instrumentId, action, reason, ts: new Date().toLocaleTimeString() }
+    const filed = filedDecision(action, reason, msg('CTS_WF_REVIEW_CONFIRMED_REASON'))
+    // demo mode keeps its history as it was
+    const entry = { instrument_id: instrumentId, action: isDemo ? action : filed.action, reason: isDemo ? reason : filed.reason, ts: new Date().toLocaleTimeString() }
     setDecided(d => [entry, ...d])
     if (tab === 'review') setReview(r => r.filter(i => i.instrument_id !== instrumentId))
     else setRejected(r => r.filter(i => i.instrument_id !== instrumentId))
@@ -512,7 +521,7 @@ export default function CTSOutwardQueue() {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', ...csrfHeader() },
-        body: JSON.stringify({ action, reason, reason_category: action === 'CONFIRMED' ? 'confirm' : 'reject' }),
+        body: JSON.stringify(filed),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
